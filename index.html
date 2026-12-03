@@ -7,83 +7,97 @@
 </head>
 <body>
   <header class="app-header">
-    <div>
-      <h1>DocuPro <span>Offline</span></h1>
-      <p>Pembaca & Penukar Dokumen • Tanpa Watermark</p>
+    <div class="brand">
+      <div class="brand-logo">DP</div>
+      <div>
+        <h1>DocuPro <span>Pro</span></h1>
+        <p>Pembaca Universal & Penukar Offline</p>
+      </div>
     </div>
     <button id="update-btn" class="update-pill" title="Semak Kemaskini">
       <span id="update-dot" class="dot hidden"></span>
-      🔄 <span id="ver-label">v1.1.0</span>
+      🔄 <span id="ver-label">v1.2.0</span>
     </button>
   </header>
 
   <main id="app">
-    <!-- MENU UTAMA -->
-    <section id="home-view" class="grid">
-      <button class="tool-card wide featured" id="open-reader-card">
-        <div class="icon bg-indigo">📖</div>
-        <div>
-          <h3>Pembaca Dokumen (Reader)</h3>
-          <p>Buka PDF, Word (.docx), Excel (.xlsx/CSV), Teks & Imej</p>
+    <!-- TAB 1: MENU UTAMA -->
+    <section id="home-view">
+      <div class="hero-banner" id="open-reader-card">
+        <div class="hero-text">
+          <span class="hero-tag">PEMBACA UNIVERSAL</span>
+          <h2>Buka Pelbagai Format Fail</h2>
+          <p>PDF • Word • Excel • PowerPoint • EPUB • ZIP • Markdown • Imej</p>
         </div>
-      </button>
+        <div class="hero-icon">📖</div>
+      </div>
 
-      <button class="tool-card" data-tool="pdf2word">
-        <div class="icon bg-blue">W</div>
-        <h3>PDF → Word</h3>
-        <p>Tukar PDF kepada fail .docx</p>
-      </button>
-      <button class="tool-card" data-tool="word2pdf">
-        <div class="icon bg-red">P</div>
-        <h3>Word → PDF</h3>
-        <p>Tukar fail .docx kepada PDF</p>
-      </button>
-      <button class="tool-card" data-tool="pdf2img">
-        <div class="icon bg-purple">🖼</div>
-        <h3>PDF → Imej</h3>
-        <p>Simpan halaman sebagai JPG/PNG</p>
-      </button>
-      <button class="tool-card" data-tool="img2pdf">
-        <div class="icon bg-green">📄</div>
-        <h3>Imej → PDF</h3>
-        <p>Gabung banyak gambar ke PDF</p>
-      </button>
-      <button class="tool-card" data-tool="merge">
-        <div class="icon bg-amber">➕</div>
-        <h3>Gabung PDF</h3>
-        <p>Satukan beberapa fail PDF</p>
-      </button>
-      <button class="tool-card" data-tool="split">
-        <div class="icon bg-cyan">✂</div>
-        <h3>Pecah PDF</h3>
-        <p>Ekstrak muka surat pilihan</p>
-      </button>
-      <button class="tool-card wide" data-tool="compress">
-        <div class="icon bg-rose">⚡</div>
-        <div>
-          <h3>Kecilkan Saiz PDF (Compress)</h3>
-          <p>Kurangkan saiz fail untuk e-mel atau borang rasmi</p>
-        </div>
-      </button>
+      <div class="section-label">✨ Penukar & Pengurus Dokumen</div>
+
+      <div class="grid">
+        <button class="tool-card grad-blue" data-tool="pdf2word">
+          <div class="icon">W</div>
+          <h3>PDF → Word</h3>
+          <p>Tukar PDF ke .docx</p>
+        </button>
+        <button class="tool-card grad-coral" data-tool="word2pdf">
+          <div class="icon">P</div>
+          <h3>Word → PDF</h3>
+          <p>Tukar .docx ke PDF</p>
+        </button>
+        <button class="tool-card grad-purple" data-tool="pdf2img">
+          <div class="icon">🖼</div>
+          <h3>PDF → Imej</h3>
+          <p>Simpan JPG / PNG</p>
+        </button>
+        <button class="tool-card grad-emerald" data-tool="img2pdf">
+          <div class="icon">📄</div>
+          <h3>Imej → PDF</h3>
+          <p>Gabung foto ke PDF</p>
+        </button>
+        <button class="tool-card grad-amber" data-tool="merge">
+          <div class="icon">➕</div>
+          <h3>Gabung PDF</h3>
+          <p>Satukan banyak PDF</p>
+        </button>
+        <button class="tool-card grad-cyan" data-tool="split">
+          <div class="icon">✂</div>
+          <h3>Pecah PDF</h3>
+          <p>Ambil halaman pilihan</p>
+        </button>
+        <button class="tool-card wide grad-rose" data-tool="compress">
+          <div class="icon">⚡</div>
+          <div>
+            <h3>Kecilkan Saiz PDF (Compress)</h3>
+            <p>Mampatkan saiz fail untuk WhatsApp, e-mel & borang rasmi</p>
+          </div>
+        </button>
+      </div>
     </section>
 
     <!-- RUANG KERJA PENUKAR -->
-    <section id="workspace" class="workspace hidden">
-      <button id="back-btn" class="back-btn">← Kembali ke Menu</button>
+    <section id="workspace" class="hidden">
+      <button id="back-btn" class="back-btn">← Kembali ke Alat</button>
       <div class="panel">
         <h2 id="tool-title">Alat</h2>
         <p id="tool-desc" class="muted"></p>
 
         <label class="dropzone" for="file-input">
           <input id="file-input" type="file" hidden />
-          <div class="drop-text">📁 Ketik untuk Pilih Fail</div>
+          <div class="drop-emoji">📂</div>
+          <div class="drop-text">Ketik untuk Pilih Fail</div>
           <small id="file-hint" class="muted"></small>
         </label>
 
         <div id="file-list" class="file-list"></div>
         <div id="tool-options" class="options"></div>
 
-        <button id="convert-btn" class="primary-btn" disabled>Mula Tukar</button>
+        <label class="toggle-row">
+          <input id="auto-open-chk" type="checkbox" checked />
+          <span>📖 Buka terus dalam <strong>Reader</strong> selepas siap ditukar</span>
+        </label>
+
+        <button id="convert-btn" class="primary-btn" disabled>🚀 Mula Tukar Sekarang</button>
 
         <div id="progress-box" class="progress-box hidden">
           <div class="spinner"></div>
@@ -96,48 +110,66 @@
             <p id="result-meta" class="muted"></p>
           </div>
           <div class="result-actions">
-            <button id="preview-result-btn" class="secondary-btn hidden">👁️ Buka dalam Reader</button>
-            <button id="share-btn" class="success-btn">📤 Buka / Kongsi Fail</button>
+            <button id="preview-result-btn" class="indigo-btn hidden">📖 Buka dalam Reader</button>
+            <button id="share-btn" class="success-btn">📤 Kongsi / Hantar Fail</button>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- PEMBACA DOKUMEN (READER) -->
-    <section id="reader-view" class="workspace hidden">
+    <!-- TAB 2: PEMBACA UNIVERSAL (READER) -->
+    <section id="reader-view" class="hidden">
       <div class="reader-top">
-        <button id="reader-back-btn" class="back-btn">← Kembali</button>
-        <label class="pick-mini-btn" for="reader-file-input">
-          📂 Pilih Fail
-          <input id="reader-file-input" type="file" hidden accept=".pdf,.docx,.xlsx,.xls,.csv,.txt,.md,.json,.log,image/*" />
-        </label>
+        <button id="reader-back-btn" class="back-btn">← Menu</button>
+        <div class="reader-top-actions">
+          <button id="reader-share-btn" class="mini-btn green hidden">📤 Kongsi</button>
+          <label class="mini-btn purple" for="reader-file-input">
+            📂 Buka Fail
+            <input id="reader-file-input" type="file" hidden accept=".pdf,.docx,.xlsx,.xls,.ods,.csv,.pptx,.epub,.zip,.rtf,.md,.html,.htm,.txt,.json,.xml,.log,.yaml,.yml,.ini,.conf,.sh,.js,.css,.py,image/*" />
+          </label>
+        </div>
       </div>
 
       <div id="reader-empty" class="panel center-box">
-        <div class="big-emoji">📖</div>
-        <h2>Pembaca Dokumen Offline</h2>
-        <p class="muted">Sokongan penuh untuk PDF, Word (.docx), Excel (.xlsx / .csv), Teks, dan Imej.</p>
+        <div class="big-emoji">📚</div>
+        <h2>Pembaca Dokumen Universal</h2>
+        <p class="muted">Buka dokumen terus di dalam aplikasi tanpa perlu keluar.</p>
+        <div class="format-chips">
+          <span class="chip c-red">PDF</span>
+          <span class="chip c-blue">Word .docx</span>
+          <span class="chip c-green">Excel .xlsx/CSV</span>
+          <span class="chip c-orange">PowerPoint .pptx</span>
+          <span class="chip c-purple">EPUB</span>
+          <span class="chip c-amber">ZIP</span>
+          <span class="chip c-cyan">MD / HTML / RTF</span>
+          <span class="chip c-pink">Teks / JSON / Imej</span>
+        </div>
         <label class="primary-btn mt-16 block-btn" for="reader-file-input">📁 Pilih Dokumen dari Telefon</label>
       </div>
 
       <div id="reader-container" class="hidden">
         <div class="reader-bar">
-          <div id="reader-filename" class="reader-filename">dokumen.pdf</div>
+          <div class="reader-title-row">
+            <span id="reader-badge" class="fmt-badge">PDF</span>
+            <div id="reader-filename" class="reader-filename">dokumen.pdf</div>
+          </div>
           <div class="reader-controls">
-            <button id="zoom-out-btn" class="ctrl-btn" title="Kecilkan">−</button>
+            <button id="zoom-out-btn" class="ctrl-btn">−</button>
             <span id="zoom-label" class="zoom-label">100%</span>
-            <button id="zoom-in-btn" class="ctrl-btn" title="Besarkan">+</button>
-            <button id="theme-btn" class="ctrl-btn" title="Tukar Tema Bacaan">☀️ Cerah</button>
+            <button id="zoom-in-btn" class="ctrl-btn">+</button>
+            <button id="theme-btn" class="ctrl-btn">☀️ Cerah</button>
+            <button id="zip-back-btn" class="ctrl-btn accent hidden">📦 Senarai ZIP</button>
           </div>
         </div>
 
-        <!-- Bar Navigasi PDF -->
-        <div id="pdf-nav" class="pdf-nav hidden">
-          <button id="pdf-prev" class="ctrl-btn">◀</button>
+        <!-- Bar Navigasi Halaman / Slaid / Bab -->
+        <div id="pager-nav" class="pdf-nav hidden">
+          <button id="pager-prev" class="ctrl-btn">◀ Sebelum</button>
           <span class="pdf-page-stat">
-            Hal <input id="pdf-page-input" type="number" min="1" value="1" /> / <span id="pdf-page-total">1</span>
+            <span id="pager-prefix">Hal</span>
+            <input id="pager-input" type="number" min="1" value="1" /> / <span id="pager-total">1</span>
           </span>
-          <button id="pdf-next" class="ctrl-btn">▶</button>
+          <button id="pager-next" class="ctrl-btn">Seterus ▶</button>
         </div>
 
         <!-- Tab Lembaran Excel -->
@@ -147,16 +179,41 @@
         <div id="reader-stage" class="reader-stage theme-light"></div>
       </div>
     </section>
+
+    <!-- TAB 3: FAIL SAYA (SEJARAH PENUKARAN) -->
+    <section id="files-view" class="hidden">
+      <div class="files-head">
+        <div>
+          <h2>🗂️ Fail Saya</h2>
+          <p class="muted">Ketik mana-mana fail untuk terus buka dalam Reader</p>
+        </div>
+        <button id="refresh-files-btn" class="ctrl-btn">🔄 Segar</button>
+      </div>
+      <div id="saved-files-list" class="saved-list"></div>
+    </section>
   </main>
+
+  <!-- NAVIGASI BAWAH -->
+  <nav class="bottom-nav">
+    <button class="nav-item active" data-nav="home">
+      <span>🛠️</span><small>Alat</small>
+    </button>
+    <button class="nav-item" data-nav="reader">
+      <span>📖</span><small>Reader</small>
+    </button>
+    <button class="nav-item" data-nav="files">
+      <span>🗂️</span><small>Fail Saya</small>
+    </button>
+  </nav>
 
   <!-- MODAL KEMASKINI -->
   <div id="update-modal" class="modal hidden">
     <div class="modal-card">
       <div class="modal-head">
-        <h3>Kemaskini DocuPro</h3>
+        <h3>🚀 Kemaskini DocuPro</h3>
         <button id="close-update-btn" class="close-x">✕</button>
       </div>
-      <p class="muted">Versi dipasang: <strong id="cur-ver-txt">v1.1.0</strong></p>
+      <p class="muted">Versi dipasang: <strong id="cur-ver-txt">v1.2.0</strong></p>
       <div id="update-status" class="update-status">Menyemak GitHub Releases...</div>
       <pre id="update-notes" class="update-notes hidden"></pre>
       <div class="modal-actions">

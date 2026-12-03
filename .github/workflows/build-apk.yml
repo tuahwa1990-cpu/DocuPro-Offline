@@ -39,10 +39,11 @@ jobs:
           npm install
           npm run build
 
-      - name: Prepare Capacitor Android Project
+      - name: Prepare Capacitor Android & Patch Open-With Intents
         run: |
           npx cap add android
           npx cap sync android
+          node scripts/patch-android.mjs
           sed -i "s/versionCode .*/versionCode ${{ steps.meta.outputs.code }}/" android/app/build.gradle
           sed -i "s/versionName .*/versionName \"${{ steps.meta.outputs.version }}\"/" android/app/build.gradle
 
@@ -65,9 +66,9 @@ jobs:
           tag_name: v${{ steps.meta.outputs.version }}
           name: DocuPro Offline v${{ steps.meta.outputs.version }}
           body: |
-            - Pembaca Dokumen Universal (PDF, Word, Excel/CSV, Teks & Imej)
-            - Mod Bacaan Cerah, Sepia & Gelap + Kawalan Zum
-            - Pratonton terus hasil penukaran dalam Reader
-            - Fungsi semakan kemaskini terus dari dalam aplikasi
+            - Paparan baharu berwarna-warni dengan navigasi bawah (Alat, Reader, Fail Saya)
+            - Dokumen hasil tukaran (contoh Word ke PDF) terus dibuka dalam Reader sendiri
+            - Sokongan sistem Android "Open With DocuPro Offline" & Share untuk buka fail luar
+            - Pembaca Universal: PDF, Word, Excel/CSV/ODS, PowerPoint (.pptx), EPUB, ZIP, Markdown, HTML, RTF, JSON, Teks & Imej
           files: DocuPro-Offline.apk
           make_latest: true

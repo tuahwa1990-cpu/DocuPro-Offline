@@ -15,9 +15,10 @@ import { Browser } from '@capacitor/browser';
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
 const mammoth = mammothPkg?.convertToHtml ? mammothPkg : window.mammoth;
 
-// ===== KONFIGURASI VERSI & KEMASKINI =====
-const APP_VERSION = '1.1.0';
+// ===== VERSI & REPO =====
+const APP_VERSION = '1.2.0';
 const GITHUB_REPO = 'tuahwa1990-cpu/DocuPro-Offline';
+const HISTORY_KEY = 'docupro_converted_files_v1';
 
 const TOOLS = {
   pdf2word: {
@@ -77,21 +78,32 @@ let lastSavedUri = null;
 let lastBlob = null;
 let lastBlobUrl = null;
 let lastFileName = null;
+const webFileCache = new Map();
 
-// State Reader
+// State Reader Universal
 const readerState = {
-  type: null, // 'pdf' | 'html' | 'xlsx' | 'text' | 'image'
+  type: null, // 'pdf' | 'html' | 'xlsx' | 'pptx' | 'epub' | 'zip' | 'text' | 'image'
   pdfDoc: null,
-  pdfPage: 1,
+  page: 1,
+  total: 1,
   zoom: 1.0,
   themeIdx: 0,
   workbook: null,
-  imgUrl: null,
+  slides: [],
+  epubChapters: [],
+  zipObj: null,
+  zipName: null,
+  objectUrls: [],
+  currentShareUri: null,
+  currentBlob: null,
+  currentName: null,
   busy: false
 };
+
 const THEMES = [
   { cls: 'theme-light', label: '☀️ Cerah' },
   { cls: 'theme-sepia', label: '📜 Sepia' },
+  { cls: 'theme-ocean', label: '🌊 Lautan' },
   { cls: 'theme-dark',  label: '🌙 Gelap' }
 ];
 
@@ -99,12 +111,16 @@ const THEMES = [
 const homeView = document.getElementById('home-view');
 const workspace = document.getElementById('workspace');
 const readerView = document.getElementById('reader-view');
+const filesView = document.getElementById('files-view');
+const navItems = document.querySelectorAll('.nav-item');
+
 const toolTitle = document.getElementById('tool-title');
 const toolDesc = document.getElementById('tool-desc');
 const fileInput = document.getElementById('file-input');
 const fileHint = document.getElementById('file-hint');
 const fileListEl = document.getElementById('file-list');
 const optionsEl = document.getElementById('tool-options');
+const autoOpenChk = document.getElementById('auto-open-chk');
 const convertBtn = document.getElementById('convert-btn');
 const progressBox = document.getElementById('progress-box');
 const progressText = document.getElementById('progress-text');
@@ -118,14 +134,21 @@ const shareBtn = document.getElementById('share-btn');
 const readerFileInput = document.getElementById('reader-file-input');
 const readerEmpty = document.getElementById('reader-empty');
 const readerContainer = document.getElementById('reader-container');
+const readerBadge = document.getElementById('reader-badge');
 const readerFilename = document.getElementById('reader-filename');
+const readerShareBtn = document.getElementById('reader-share-btn');
 const readerStage = document.getElementById('reader-stage');
 const zoomLabel = document.getElementById('zoom-label');
 const themeBtn = document.getElementById('theme-btn');
-const pdfNav = document.getElementById('pdf-nav');
-const pdfPageInput = document.getElementById('pdf-page-input');
-const pdfPageTotal = document.getElementById('pdf-page-total');
+const zipBackBtn = document.getElementById('zip-back-btn');
+const pagerNav = document.getElementById('pager-nav');
+const pagerPrefix = document.getElementById('pager-prefix');
+const pagerInput = document.getElementById('pager-input');
+const pagerTotal = document.getElementById('pager-total');
 const sheetTabs = document.getElementById('sheet-tabs');
+
+// Fail Saya
+const savedFilesList = document.getElementById('saved-files-list');
 
 // Elemen Update
 const updateBtn = document.getElementById('update-btn');
@@ -139,38 +162,73 @@ let latestApkUrl = null;
 document.getElementById('ver-label').textContent = `v${APP_VERSION}`;
 document.getElementById('cur-ver-txt').textContent = `v${APP_VERSION}`;
 
-// Navigasi Utama
+// ===== NAVIGASI =====
 document.querySelectorAll('.tool-card[data-tool]').forEach(btn => {
   btn.addEventListener('click', () => openTool(btn.dataset.tool));
 });
 document.getElementById('open-reader-card').addEventListener('click', () => showView('reader'));
 document.getElementById('back-btn').addEventListener('click', () => showView('home'));
 document.getElementById('reader-back-btn').addEventListener('click', () => showView('home'));
+document.getElementById('refresh-files-btn').addEventListener('click', renderSavedFiles);
+
+navItems.forEach(item => {
+  item.addEventListener('click', () => showView(item.dataset.nav));
+});
 
 function showView(name) {
   homeView.classList.toggle('hidden', name !== 'home');
   workspace.classList.toggle('hidden', name !== 'workspace');
   readerView.classList.toggle('hidden', name !== 'reader');
+  filesView.classList.toggle('hidden', name !== 'files');
+
+  const navKey = name === 'workspace' ? 'home' : name;
+  navItems.forEach(n => n.classList.toggle('active', n.dataset.nav === navKey));
+
+  if (name === 'files') renderSavedFiles();
 }
 
-// ==========================================
+// ==================================================
+// 0. PENGENDALI "OPEN WITH" ANDROID (NATIVE INTENT)
+// ==================================================
+async function checkIncomingNativeFile() {
+  try {
+    if (!window.DocuProNative?.consumePendingFile) return;
+    const raw = window.DocuProNative.consumePendingFile();
+    if (!raw) return;
+    const info = JSON.parse(raw);
+    if (!info?.path) return;
+
+    const webUrl = Capacitor.convertFileSrc(info.path);
+    const res = await fetch(webUrl);
+    if (!res.ok) throw new Error('Gagal membaca fail masuk.');
+    const blob = await res.blob();
+    await openFileInReader(blob, info.name || 'dokumen', { shareUri: null });
+  } catch (err) {
+    console.error('Incoming file error:', err);
+  }
+}
+
+window.onDocuProIncomingFile = () => {
+  setTimeout(checkIncomingNativeFile, 120);
+};
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) checkIncomingNativeFile();
+});
+setTimeout(checkIncomingNativeFile, 350);
+
+// ==================================================
 // 1. KEMASKINI DALAM APLIKASI (IN-APP UPDATE)
-// ==========================================
+// ==================================================
 updateBtn.addEventListener('click', () => {
   updateModal.classList.remove('hidden');
   checkForUpdates(false);
 });
-document.getElementById('close-update-btn').addEventListener('click', () => {
-  updateModal.classList.add('hidden');
-});
+document.getElementById('close-update-btn').addEventListener('click', () => updateModal.classList.add('hidden'));
 document.getElementById('recheck-update-btn').addEventListener('click', () => checkForUpdates(false));
 downloadApkBtn.addEventListener('click', async () => {
   if (!latestApkUrl) return;
-  if (Capacitor.isNativePlatform()) {
-    await Browser.open({ url: latestApkUrl });
-  } else {
-    window.open(latestApkUrl, '_blank');
-  }
+  if (Capacitor.isNativePlatform()) await Browser.open({ url: latestApkUrl });
+  else window.open(latestApkUrl, '_blank');
 });
 
 async function checkForUpdates(silent = false) {
@@ -197,13 +255,13 @@ async function checkForUpdates(silent = false) {
     latestApkUrl = apkAsset ? apkAsset.browser_download_url : rel.html_url;
 
     const hasUpdate = isNewerVersion(remoteVer, APP_VERSION);
-    if (hasUpdate) updateDot.classList.remove('hidden');
-    else updateDot.classList.add('hidden');
+    updateDot.classList.toggle('hidden', !hasUpdate);
 
     if (silent) return;
 
     if (hasUpdate) {
       updateStatus.innerHTML = `🚀 <strong>Versi baharu tersedia: ${remoteTag}</strong><br>Ketik butang di bawah untuk muat turun APK terbaru.`;
+      downloadApkBtn.textContent = '⬇ Muat Turun APK Terbaru';
       downloadApkBtn.classList.remove('hidden');
       if (rel.body) {
         updateNotes.textContent = rel.body;
@@ -217,9 +275,7 @@ async function checkForUpdates(silent = false) {
       }
     }
   } catch (err) {
-    if (!silent) {
-      updateStatus.textContent = `Gagal menyemak kemaskini (${err.message}). Cuba sebentar lagi.`;
-    }
+    if (!silent) updateStatus.textContent = `Gagal menyemak kemaskini (${err.message}). Cuba sebentar lagi.`;
   }
 }
 
@@ -233,13 +289,11 @@ function isNewerVersion(remote, local) {
   }
   return false;
 }
+setTimeout(() => checkForUpdates(true), 2200);
 
-// Semakan senyap selepas 2 saat buka app (jika online)
-setTimeout(() => checkForUpdates(true), 2000);
-
-// ==========================================
-// 2. PEMBACA DOKUMEN UNIVERSAL (READER)
-// ==========================================
+// ==================================================
+// 2. PEMBACA DOKUMEN UNIVERSAL (MULTI-FORMAT)
+// ==================================================
 readerFileInput.addEventListener('change', async (e) => {
   const file = e.target.files?.[0];
   if (!file) return;
@@ -254,87 +308,175 @@ themeBtn.addEventListener('click', () => {
   applyReaderTheme();
 });
 
-document.getElementById('pdf-prev').addEventListener('click', () => goPdfPage(readerState.pdfPage - 1));
-document.getElementById('pdf-next').addEventListener('click', () => goPdfPage(readerState.pdfPage + 1));
-pdfPageInput.addEventListener('change', () => {
-  const p = parseInt(pdfPageInput.value, 10);
-  if (!isNaN(p)) goPdfPage(p);
+document.getElementById('pager-prev').addEventListener('click', () => goPager(readerState.page - 1));
+document.getElementById('pager-next').addEventListener('click', () => goPager(readerState.page + 1));
+pagerInput.addEventListener('change', () => {
+  const p = parseInt(pagerInput.value, 10);
+  if (!isNaN(p)) goPager(p);
 });
+
+zipBackBtn.addEventListener('click', () => {
+  if (readerState.zipObj) renderZipDirectory(readerState.zipObj, readerState.zipName);
+});
+
+readerShareBtn.addEventListener('click', async () => {
+  if (Capacitor.isNativePlatform() && readerState.currentShareUri) {
+    await Share.share({
+      title: readerState.currentName,
+      text: `Dokumen daripada DocuPro Offline: ${readerState.currentName}`,
+      url: readerState.currentShareUri
+    });
+  } else if (readerState.currentBlob) {
+    const url = URL.createObjectURL(readerState.currentBlob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = readerState.currentName || 'dokumen';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  }
+});
+
+function clearReaderUrls() {
+  readerState.objectUrls.forEach(u => URL.revokeObjectURL(u));
+  readerState.objectUrls = [];
+}
 
 function applyReaderTheme() {
   const t = THEMES[readerState.themeIdx];
-  readerStage.classList.remove('theme-light', 'theme-sepia', 'theme-dark');
+  readerStage.classList.remove('theme-light', 'theme-sepia', 'theme-ocean', 'theme-dark');
   readerStage.classList.add(t.cls);
   themeBtn.textContent = t.label;
 }
 
-async function openFileInReader(blobOrFile, name) {
+async function openFileInReader(blobOrFile, name, opts = {}) {
   showView('reader');
   readerEmpty.classList.add('hidden');
   readerContainer.classList.remove('hidden');
   readerFilename.textContent = name;
-  pdfNav.classList.add('hidden');
+  pagerNav.classList.add('hidden');
   sheetTabs.classList.add('hidden');
+  if (!opts.fromZip) {
+    readerState.zipObj = null;
+    readerState.zipName = null;
+    zipBackBtn.classList.add('hidden');
+  } else {
+    zipBackBtn.classList.remove('hidden');
+  }
+
+  readerState.currentBlob = blobOrFile;
+  readerState.currentName = name;
+  readerState.currentShareUri = opts.shareUri || null;
+  readerShareBtn.classList.toggle('hidden', !readerState.currentShareUri && Capacitor.isNativePlatform());
+
   readerStage.innerHTML = '<div class="progress-box"><div class="spinner"></div><span>Membuka dokumen...</span></div>';
 
-  if (readerState.imgUrl) {
-    URL.revokeObjectURL(readerState.imgUrl);
-    readerState.imgUrl = null;
-  }
+  clearReaderUrls();
   readerState.pdfDoc = null;
   readerState.workbook = null;
+  readerState.slides = [];
+  readerState.epubChapters = [];
   readerState.zoom = 1.0;
   zoomLabel.textContent = '100%';
   applyReaderTheme();
 
   const ext = (name.split('.').pop() || '').toLowerCase();
+  readerBadge.textContent = ext.length <= 5 ? ext.toUpperCase() : 'FAIL';
 
   try {
     if (ext === 'pdf' || blobOrFile.type === 'application/pdf') {
       readerState.type = 'pdf';
+      readerBadge.textContent = 'PDF';
       const data = new Uint8Array(await blobOrFile.arrayBuffer());
       readerState.pdfDoc = await pdfjsLib.getDocument({ data }).promise;
-      readerState.pdfPage = 1;
-      pdfPageTotal.textContent = readerState.pdfDoc.numPages;
-      pdfPageInput.max = readerState.pdfDoc.numPages;
-      pdfNav.classList.remove('hidden');
+      setupPager('Hal', readerState.pdfDoc.numPages);
       await renderCurrentPdfPage();
     } else if (ext === 'docx') {
       readerState.type = 'html';
+      readerBadge.textContent = 'WORD';
       const ab = await blobOrFile.arrayBuffer();
       const res = await mammoth.convertToHtml({ arrayBuffer: ab });
-      readerStage.innerHTML = `<div class="doc-content" style="font-size:15px">${res.value || '<p>(Dokumen kosong)</p>'}</div>`;
-    } else if (['xlsx', 'xls', 'csv'].includes(ext)) {
+      readerStage.innerHTML = `<div class="doc-content" style="font-size:15px">${sanitizeHtml(res.value) || '<p>(Dokumen kosong)</p>'}</div>`;
+    } else if (['xlsx', 'xls', 'ods', 'csv'].includes(ext)) {
       readerState.type = 'xlsx';
+      readerBadge.textContent = ext.toUpperCase();
       const ab = await blobOrFile.arrayBuffer();
       const wb = XLSX.read(ab, { type: 'array' });
       readerState.workbook = wb;
       renderWorkbook(wb, 0);
-    } else if (['png', 'jpg', 'jpeg', 'webp', 'gif'].includes(ext) || blobOrFile.type.startsWith('image/')) {
+    } else if (ext === 'pptx') {
+      readerState.type = 'pptx';
+      readerBadge.textContent = 'PPTX';
+      await loadPptx(await blobOrFile.arrayBuffer());
+    } else if (ext === 'epub') {
+      readerState.type = 'epub';
+      readerBadge.textContent = 'EPUB';
+      await loadEpub(await blobOrFile.arrayBuffer());
+    } else if (ext === 'zip') {
+      readerState.type = 'zip';
+      readerBadge.textContent = 'ZIP';
+      const zip = await JSZip.loadAsync(await blobOrFile.arrayBuffer());
+      readerState.zipObj = zip;
+      readerState.zipName = name;
+      renderZipDirectory(zip, name);
+    } else if (ext === 'md') {
+      readerState.type = 'html';
+      readerBadge.textContent = 'MD';
+      const mdText = await blobOrFile.text();
+      readerStage.innerHTML = `<div class="doc-content" style="font-size:15px">${renderMarkdown(mdText)}</div>`;
+    } else if (ext === 'html' || ext === 'htm') {
+      readerState.type = 'html';
+      readerBadge.textContent = 'HTML';
+      const rawHtml = await blobOrFile.text();
+      readerStage.innerHTML = `<div class="doc-content" style="font-size:15px">${sanitizeHtml(rawHtml)}</div>`;
+    } else if (ext === 'rtf') {
+      readerState.type = 'text';
+      readerBadge.textContent = 'RTF';
+      const rtfTxt = parseRtfToText(await blobOrFile.text());
+      renderPlainText(rtfTxt);
+    } else if (['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'svg'].includes(ext) || blobOrFile.type.startsWith('image/')) {
       readerState.type = 'image';
-      readerState.imgUrl = URL.createObjectURL(blobOrFile);
-      readerStage.innerHTML = `<img class="reader-img" src="${readerState.imgUrl}" style="width:100%" />`;
+      readerBadge.textContent = 'IMEJ';
+      const url = URL.createObjectURL(blobOrFile);
+      readerState.objectUrls.push(url);
+      readerStage.innerHTML = `<img class="reader-img" src="${url}" style="width:100%" />`;
     } else {
       readerState.type = 'text';
-      const txt = await blobOrFile.text();
-      const pre = document.createElement('pre');
-      pre.className = 'txt-pre';
-      pre.style.fontSize = '14px';
-      pre.textContent = txt || '(Fail kosong)';
-      readerStage.innerHTML = '';
-      readerStage.appendChild(pre);
+      let txt = await blobOrFile.text();
+      if (ext === 'json') {
+        try { txt = JSON.stringify(JSON.parse(txt), null, 2); } catch (_) {}
+      }
+      renderPlainText(txt);
     }
   } catch (err) {
-    readerStage.innerHTML = `<p style="color:#ef4444;font-weight:600">Tidak dapat membuka fail ini: ${err?.message || err}</p>`;
+    readerStage.innerHTML = `<p style="color:#ef4444;font-weight:700">Tidak dapat membuka fail ini: ${err?.message || err}</p>`;
   }
+}
+
+function setupPager(prefix, total) {
+  readerState.page = 1;
+  readerState.total = Math.max(1, total);
+  pagerPrefix.textContent = prefix;
+  pagerTotal.textContent = readerState.total;
+  pagerInput.max = readerState.total;
+  pagerInput.value = 1;
+  pagerNav.classList.remove('hidden');
+}
+
+function goPager(num) {
+  const clamped = Math.max(1, Math.min(readerState.total, num));
+  readerState.page = clamped;
+  pagerInput.value = clamped;
+  if (readerState.type === 'pdf') renderCurrentPdfPage();
+  else if (readerState.type === 'pptx') renderCurrentSlide();
+  else if (readerState.type === 'epub') renderCurrentEpubChapter();
 }
 
 async function renderCurrentPdfPage() {
   if (!readerState.pdfDoc || readerState.busy) return;
   readerState.busy = true;
   try {
-    const page = await readerState.pdfDoc.getPage(readerState.pdfPage);
-    const stageWidth = Math.max(280, readerStage.clientWidth - 36);
+    const page = await readerState.pdfDoc.getPage(readerState.page);
+    const stageWidth = Math.max(260, readerStage.clientWidth - 34);
     const baseVp = page.getViewport({ scale: 1 });
     const fitScale = stageWidth / baseVp.width;
     const renderScale = fitScale * readerState.zoom;
@@ -355,18 +497,9 @@ async function renderCurrentPdfPage() {
 
     readerStage.innerHTML = '';
     readerStage.appendChild(canvas);
-    pdfPageInput.value = readerState.pdfPage;
   } finally {
     readerState.busy = false;
   }
-}
-
-function goPdfPage(num) {
-  if (!readerState.pdfDoc) return;
-  const clamped = Math.max(1, Math.min(readerState.pdfDoc.numPages, num));
-  if (clamped === readerState.pdfPage && readerStage.querySelector('canvas')) return;
-  readerState.pdfPage = clamped;
-  renderCurrentPdfPage();
 }
 
 function renderWorkbook(wb, activeIdx) {
@@ -383,7 +516,154 @@ function renderWorkbook(wb, activeIdx) {
   }
   const sheet = wb.Sheets[wb.SheetNames[activeIdx]];
   const html = XLSX.utils.sheet_to_html(sheet);
-  readerStage.innerHTML = `<div class="xlsx-table" style="font-size:${Math.round(14 * readerState.zoom)}px">${html}</div>`;
+  readerStage.innerHTML = `<div class="xlsx-table" style="font-size:${Math.round(14 * readerState.zoom)}px">${sanitizeHtml(html)}</div>`;
+}
+
+async function loadPptx(arrayBuffer) {
+  const zip = await JSZip.loadAsync(arrayBuffer);
+  const slideFiles = Object.keys(zip.files)
+    .filter(k => /^ppt\/slides\/slide\d+\.xml$/i.test(k))
+    .sort((a, b) => {
+      const na = parseInt(a.match(/slide(\d+)/i)[1], 10);
+      const nb = parseInt(b.match(/slide(\d+)/i)[1], 10);
+      return na - nb;
+    });
+
+  if (!slideFiles.length) throw new Error('Tiada slaid ditemui dalam fail PPTX ini.');
+
+  const parser = new DOMParser();
+  const slides = [];
+
+  for (const path of slideFiles) {
+    const xmlStr = await zip.file(path).async('text');
+    const doc = parser.parseFromString(xmlStr, 'application/xml');
+    const paragraphs = [];
+    const pNodes = doc.getElementsByTagNameNS('*', 'p');
+    for (const p of pNodes) {
+      const tNodes = p.getElementsByTagNameNS('*', 't');
+      const line = Array.from(tNodes).map(t => t.textContent).join('').trim();
+      if (line) paragraphs.push(line);
+    }
+
+    // Semak imej dalam rels slaid
+    const imgs = [];
+    const relsPath = path.replace('ppt/slides/', 'ppt/slides/_rels/') + '.rels';
+    if (zip.file(relsPath)) {
+      const relXml = parser.parseFromString(await zip.file(relsPath).async('text'), 'application/xml');
+      const rels = relXml.getElementsByTagName('Relationship');
+      for (const r of rels) {
+        const target = r.getAttribute('Target') || '';
+        if (/\.(png|jpe?g|gif|webp)$/i.test(target)) {
+          const mediaPath = 'ppt/' + target.replace(/^\.\.\//, '');
+          if (zip.file(mediaPath)) {
+            const imgBlob = await zip.file(mediaPath).async('blob');
+            const url = URL.createObjectURL(imgBlob);
+            readerState.objectUrls.push(url);
+            imgs.push(url);
+          }
+        }
+      }
+    }
+    slides.push({ paragraphs, imgs });
+  }
+
+  readerState.slides = slides;
+  setupPager('Slaid', slides.length);
+  renderCurrentSlide();
+}
+
+function renderCurrentSlide() {
+  const s = readerState.slides[readerState.page - 1];
+  if (!s) return;
+  const textHtml = s.paragraphs.length
+    ? s.paragraphs.map((t, i) => `<p class="slide-p ${i === 0 ? 'first' : ''}">${escapeHtml(t)}</p>`).join('')
+    : '<p class="muted">(Slaid tanpa teks)</p>';
+  const imgHtml = s.imgs.length
+    ? `<div class="slide-imgs">${s.imgs.map(u => `<img src="${u}" />`).join('')}</div>`
+    : '';
+  readerStage.innerHTML = `
+    <div class="slide-card doc-content" style="font-size:${Math.round(15 * readerState.zoom)}px">
+      <div class="slide-num">Slaid ${readerState.page} daripada ${readerState.total}</div>
+      ${textHtml}${imgHtml}
+    </div>`;
+}
+
+async function loadEpub(arrayBuffer) {
+  const zip = await JSZip.loadAsync(arrayBuffer);
+  const parser = new DOMParser();
+
+  const containerXml = await zip.file('META-INF/container.xml')?.async('text');
+  if (!containerXml) throw new Error('Format EPUB tidak sah.');
+  const containerDoc = parser.parseFromString(containerXml, 'application/xml');
+  const opfPath = containerDoc.querySelector('rootfile')?.getAttribute('full-path');
+  if (!opfPath || !zip.file(opfPath)) throw new Error('Fail kandungan EPUB tidak ditemui.');
+
+  const baseDir = opfPath.includes('/') ? opfPath.slice(0, opfPath.lastIndexOf('/') + 1) : '';
+  const opfDoc = parser.parseFromString(await zip.file(opfPath).async('text'), 'application/xml');
+
+  const manifest = new Map();
+  opfDoc.querySelectorAll('manifest > item').forEach(it => {
+    manifest.set(it.getAttribute('id'), it.getAttribute('href'));
+  });
+
+  const chapters = [];
+  for (const ref of opfDoc.querySelectorAll('spine > itemref')) {
+    const href = manifest.get(ref.getAttribute('idref'));
+    if (!href) continue;
+    const full = baseDir + href;
+    if (zip.file(full)) {
+      const html = await zip.file(full).async('text');
+      const bodyMatch = html.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
+      chapters.push(bodyMatch ? bodyMatch[1] : html);
+    }
+  }
+
+  if (!chapters.length) throw new Error('Tiada bab boleh dibaca dalam EPUB ini.');
+  readerState.epubChapters = chapters;
+  setupPager('Bab', chapters.length);
+  renderCurrentEpubChapter();
+}
+
+function renderCurrentEpubChapter() {
+  const ch = readerState.epubChapters[readerState.page - 1] || '';
+  readerStage.innerHTML = `<div class="doc-content" style="font-size:${Math.round(15 * readerState.zoom)}px">${sanitizeHtml(ch)}</div>`;
+  readerStage.scrollTop = 0;
+}
+
+function renderZipDirectory(zip, zipName) {
+  readerFilename.textContent = zipName;
+  readerBadge.textContent = 'ZIP';
+  pagerNav.classList.add('hidden');
+  sheetTabs.classList.add('hidden');
+  zipBackBtn.classList.add('hidden');
+
+  const entries = Object.values(zip.files).filter(f => !f.dir);
+  if (!entries.length) {
+    readerStage.innerHTML = '<p>(Arkib ZIP kosong)</p>';
+    return;
+  }
+
+  readerStage.innerHTML = '<div style="font-weight:700;margin-bottom:10px">📦 Kandungan ZIP (Ketik fail untuk buka):</div>';
+  entries.forEach(entry => {
+    const row = document.createElement('div');
+    row.className = 'zip-item';
+    const shortName = entry.name.split('/').pop();
+    row.innerHTML = `<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">📄 ${escapeHtml(entry.name)}</span><small style="opacity:.7">Buka →</small>`;
+    row.addEventListener('click', async () => {
+      const blob = await entry.async('blob');
+      await openFileInReader(blob, shortName, { fromZip: true });
+    });
+    readerStage.appendChild(row);
+  });
+}
+
+function renderPlainText(txt) {
+  const pre = document.createElement('pre');
+  pre.className = 'txt-pre';
+  pre.style.fontSize = `${Math.round(14 * readerState.zoom)}px`;
+  pre.textContent = txt || '(Fail kosong)';
+  readerStage.innerHTML = '';
+  readerStage.appendChild(pre);
 }
 
 function changeZoom(delta) {
@@ -392,7 +672,7 @@ function changeZoom(delta) {
 
   if (readerState.type === 'pdf') {
     renderCurrentPdfPage();
-  } else if (readerState.type === 'html') {
+  } else if (['html', 'pptx', 'epub'].includes(readerState.type)) {
     const el = readerStage.querySelector('.doc-content');
     if (el) el.style.fontSize = `${Math.round(15 * readerState.zoom)}px`;
   } else if (readerState.type === 'xlsx') {
@@ -407,17 +687,112 @@ function changeZoom(delta) {
   }
 }
 
-// ==========================================
-// 3. PENUKAR DOKUMEN (CONVERTER)
-// ==========================================
+// ==================================================
+// 3. TAB "FAIL SAYA" (SEJARAH & BUKA TERUS)
+// ==================================================
+function getHistory() {
+  try { return JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]'); }
+  catch { return []; }
+}
+
+function saveToHistory(entry) {
+  const list = getHistory().filter(i => i.name !== entry.name);
+  list.unshift(entry);
+  localStorage.setItem(HISTORY_KEY, JSON.stringify(list.slice(0, 40)));
+}
+
+async function renderSavedFiles() {
+  const items = getHistory();
+  savedFilesList.innerHTML = '';
+
+  if (!items.length) {
+    savedFilesList.innerHTML = `
+      <div class="panel center-box">
+        <div class="big-emoji">🗂️</div>
+        <h3>Belum Ada Fail Ditukar</h3>
+        <p class="muted">Dokumen yang ditukar (contoh: Word → PDF) akan muncul di sini dan terus dibuka dengan Reader aplikasi ini.</p>
+      </div>`;
+    return;
+  }
+
+  items.forEach((item, idx) => {
+    const ext = (item.name.split('.').pop() || 'FILE').toUpperCase();
+    const colorClass = ext === 'PDF' ? 'c-red' : ext === 'DOCX' ? 'c-blue' : ext === 'ZIP' ? 'c-amber' : 'c-purple';
+    const card = document.createElement('div');
+    card.className = 'saved-card';
+    card.innerHTML = `
+      <div class="saved-main">
+        <div class="saved-ico ${colorClass}">${escapeHtml(ext.slice(0, 4))}</div>
+        <div class="saved-info">
+          <div class="saved-name">${escapeHtml(item.name)}</div>
+          <div class="saved-meta">${formatBytes(item.size || 0)} • ${escapeHtml(item.date || '')}</div>
+        </div>
+      </div>
+      <div class="saved-btns">
+        <button class="icon-mini" data-act="open" title="Buka">📖</button>
+        <button class="icon-mini" data-act="share" title="Kongsi">📤</button>
+        <button class="icon-mini" data-act="del" title="Padam">🗑️</button>
+      </div>`;
+
+    const openHandler = () => openSavedHistoryItem(item);
+    card.querySelector('.saved-main').addEventListener('click', openHandler);
+    card.querySelector('[data-act="open"]').addEventListener('click', openHandler);
+    card.querySelector('[data-act="share"]').addEventListener('click', async () => {
+      if (Capacitor.isNativePlatform() && item.uri) {
+        await Share.share({ title: item.name, url: item.uri });
+      } else {
+        const blob = webFileCache.get(item.name);
+        if (blob) {
+          const u = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = u; a.download = item.name; a.click();
+          setTimeout(() => URL.revokeObjectURL(u), 3000);
+        }
+      }
+    });
+    card.querySelector('[data-act="del"]').addEventListener('click', async () => {
+      const next = getHistory();
+      next.splice(idx, 1);
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(next));
+      if (Capacitor.isNativePlatform() && item.path) {
+        try {
+          await Filesystem.deleteFile({
+            path: item.path,
+            directory: item.dir === 'CACHE' ? Directory.Cache : Directory.Documents
+          });
+        } catch (_) {}
+      }
+      renderSavedFiles();
+    });
+
+    savedFilesList.appendChild(card);
+  });
+}
+
+async function openSavedHistoryItem(item) {
+  try {
+    if (Capacitor.isNativePlatform()) {
+      const dir = item.dir === 'CACHE' ? Directory.Cache : Directory.Documents;
+      const res = await Filesystem.readFile({ path: item.path, directory: dir });
+      const blob = base64ToBlob(res.data, guessMime(item.name));
+      await openFileInReader(blob, item.name, { shareUri: item.uri });
+    } else {
+      const blob = webFileCache.get(item.name);
+      if (!blob) throw new Error('Fail sementara pelayar telah tamat tempoh.');
+      await openFileInReader(blob, item.name);
+    }
+  } catch (err) {
+    alert('Gagal membuka fail tersimpan: ' + (err?.message || err));
+  }
+}
+
+// ==================================================
+// 4. PENUKAR DOKUMEN (CONVERTER)
+// ==================================================
 fileInput.addEventListener('change', async (e) => {
   const files = Array.from(e.target.files || []);
   if (!files.length) return;
-  if (TOOLS[currentTool].multiple) {
-    selectedFiles = [...selectedFiles, ...files];
-  } else {
-    selectedFiles = [files[0]];
-  }
+  selectedFiles = TOOLS[currentTool].multiple ? [...selectedFiles, ...files] : [files[0]];
   fileInput.value = '';
   await renderFileList();
 });
@@ -425,7 +800,7 @@ fileInput.addEventListener('change', async (e) => {
 convertBtn.addEventListener('click', runConversion);
 shareBtn.addEventListener('click', handleShareOrDownload);
 previewResultBtn.addEventListener('click', () => {
-  if (lastBlob && lastFileName) openFileInReader(lastBlob, lastFileName);
+  if (lastBlob && lastFileName) openFileInReader(lastBlob, lastFileName, { shareUri: lastSavedUri });
 });
 
 function openTool(toolKey) {
@@ -490,8 +865,8 @@ async function renderFileList() {
     const row = document.createElement('div');
     row.className = 'file-item';
     row.innerHTML = `
-      <span class="file-name">${idx + 1}. ${f.name} (${formatBytes(f.size)})</span>
-      <button class="rm-btn" data-idx="${idx}">Buang</button>`;
+      <span class="file-name">${idx + 1}. ${escapeHtml(f.name)} (${formatBytes(f.size)})</span>
+      <button class="rm-btn">Buang</button>`;
     row.querySelector('.rm-btn').addEventListener('click', () => {
       selectedFiles.splice(idx, 1);
       renderFileList();
@@ -562,11 +937,14 @@ async function runConversion() {
 
     progressBox.classList.add('hidden');
     resultTitle.textContent = `Siap: ${outName}`;
-    resultMeta.textContent = extraNote || `Saiz fail: ${formatBytes(outBlob.size)} • Disimpan dalam Documents/DocuPro`;
-
-    const canPreview = !outName.toLowerCase().endsWith('.zip');
-    previewResultBtn.classList.toggle('hidden', !canPreview);
+    resultMeta.textContent = extraNote || `Saiz: ${formatBytes(outBlob.size)} • Disimpan dalam Fail Saya`;
+    previewResultBtn.classList.remove('hidden');
     resultBox.classList.remove('hidden');
+
+    // Buka terus dalam Reader sendiri jika diaktifkan
+    if (autoOpenChk.checked) {
+      await openFileInReader(outBlob, outName, { shareUri: lastSavedUri });
+    }
   } catch (err) {
     progressBox.classList.add('hidden');
     alert('Ralat semasa memproses: ' + (err?.message || err));
@@ -608,7 +986,6 @@ async function convertPdfToWord(file) {
         }));
       }
     }
-
     if (p < pdf.numPages) children.push(new Paragraph({ children: [new PageBreak()] }));
   }
 
@@ -634,7 +1011,7 @@ async function convertWordToPdf(file) {
     h1,h2,h3{margin:14px 0 6px;color:#000;}
     p{margin:0 0 8px;}
     img{max-width:100%;height:auto;}
-  </style>${result.value}`;
+  </style>${sanitizeHtml(result.value)}`;
   document.body.appendChild(container);
 
   const canvas = await html2canvas(container, { scale: 1.8, backgroundColor: '#ffffff', useCORS: true });
@@ -715,7 +1092,6 @@ async function convertImagesToPdf(files) {
       height: drawH
     });
   }
-
   return new Blob([await pdfDoc.save()], { type: 'application/pdf' });
 }
 
@@ -772,7 +1148,6 @@ async function compressPdf(file, level) {
     const newPage = outDoc.addPage([origVp.width, origVp.height]);
     newPage.drawImage(img, { x: 0, y: 0, width: origVp.width, height: origVp.height });
   }
-
   return new Blob([await outDoc.save({ useObjectStreams: true })], { type: 'application/pdf' });
 }
 
@@ -832,28 +1207,40 @@ function parsePageRanges(str, max) {
 async function saveOutputFile(blob, fileName) {
   lastBlob = blob;
   lastFileName = fileName;
+  webFileCache.set(fileName, blob);
   if (lastBlobUrl) URL.revokeObjectURL(lastBlobUrl);
   lastBlobUrl = URL.createObjectURL(blob);
 
-  if (!Capacitor.isNativePlatform()) return;
+  const nowStr = new Date().toLocaleString('ms-MY', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+  if (!Capacitor.isNativePlatform()) {
+    saveToHistory({ name: fileName, size: blob.size, date: nowStr, path: null, dir: 'WEB', uri: null });
+    return;
+  }
 
   const base64 = await blobToBase64(blob);
+  let savedPath = `DocuPro/${fileName}`;
+  let savedDir = 'DOCUMENTS';
   try {
     const res = await Filesystem.writeFile({
-      path: `DocuPro/${fileName}`,
+      path: savedPath,
       data: base64,
       directory: Directory.Documents,
       recursive: true
     });
     lastSavedUri = res.uri;
   } catch {
+    savedPath = fileName;
+    savedDir = 'CACHE';
     const res = await Filesystem.writeFile({
-      path: fileName,
+      path: savedPath,
       data: base64,
       directory: Directory.Cache
     });
     lastSavedUri = res.uri;
   }
+
+  saveToHistory({ name: fileName, size: blob.size, date: nowStr, path: savedPath, dir: savedDir, uri: lastSavedUri });
 }
 
 async function handleShareOrDownload() {
@@ -869,6 +1256,75 @@ async function handleShareOrDownload() {
     a.download = lastFileName;
     a.click();
   }
+}
+
+// ===== HELPER SANITIZE, MARKDOWN, RTF & BASE64 =====
+function sanitizeHtml(html) {
+  if (!html) return '';
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  doc.querySelectorAll('script,iframe,object,embed,link').forEach(el => el.remove());
+  doc.querySelectorAll('*').forEach(el => {
+    for (const attr of Array.from(el.attributes)) {
+      if (attr.name.toLowerCase().startsWith('on') || attr.value.trim().toLowerCase().startsWith('javascript:')) {
+        el.removeAttribute(attr.name);
+      }
+    }
+  });
+  return doc.body.innerHTML;
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+}
+
+function renderMarkdown(md) {
+  let html = escapeHtml(md)
+    .replace(/^### (.*)$/gm, '<h3>$1</h3>')
+    .replace(/^## (.*)$/gm, '<h2>$1</h2>')
+    .replace(/^# (.*)$/gm, '<h1>$1</h1>')
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*(.+?)\*/g, '<em>$1</em>')
+    .replace(/`([^`]+)`/g, '<code style="background:rgba(148,163,184,0.25);padding:2px 5px;border-radius:4px">$1</code>')
+    .replace(/^\s*[-*] (.*)$/gm, '<li>$1</li>')
+    .replace(/\n{2,}/g, '</p><p>')
+    .replace(/\n/g, '<br>');
+  return `<p>${html}</p>`;
+}
+
+function parseRtfToText(rtf) {
+  return rtf
+    .replace(/\{\\[^{}]*\}/g, '')
+    .replace(/\\par[d]?/g, '\n')
+    .replace(/\\tab/g, '\t')
+    .replace(/\\'([0-9a-fA-F]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+    .replace(/\\[a-z]+-?\d* ?/gi, '')
+    .replace(/[{}]/g, '')
+    .trim();
+}
+
+function guessMime(name) {
+  const ext = (name.split('.').pop() || '').toLowerCase();
+  const map = {
+    pdf: 'application/pdf',
+    docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    epub: 'application/epub+zip',
+    zip: 'application/zip',
+    jpg: 'image/jpeg',
+    jpeg: 'image/jpeg',
+    png: 'image/png',
+    txt: 'text/plain'
+  };
+  return map[ext] || 'application/octet-stream';
+}
+
+function base64ToBlob(b64, mime) {
+  const bin = atob(b64);
+  const len = bin.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type: mime });
 }
 
 async function dataUrlToBytes(dataUrl) {
