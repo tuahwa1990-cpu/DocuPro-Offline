@@ -16,7 +16,11 @@ import {
   TableCell,
   WidthType,
   BorderStyle,
-  ImageRun
+  ImageRun,
+  TableLayoutType,
+  ShadingType,
+  HeadingLevel,
+  VerticalAlign
 } from 'docx';
 import JSZip from 'jszip';
 import * as XLSX from 'xlsx';
@@ -29,7 +33,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
 const mammoth = mammothPkg?.convertToHtml ? mammothPkg : window.mammoth;
 const renderDocxAsync = docxPreview?.renderAsync || docxPreview?.default?.renderAsync;
 
-const APP_VERSION = '1.4.0';
+const APP_VERSION = '1.4.1';
 const GITHUB_REPO = 'tuahwa1990-cpu/DocuPro-Offline';
 const HISTORY_KEY = 'docupro_converted_files_v1';
 
@@ -1333,12 +1337,11 @@ async function extractStructuredPdfLines(page) {
     });
   }
 
-  // Susun dari atas ke bawah
   items.sort((a, b) => b.y - a.y || a.x - b.x);
 
   const lines = [];
   for (const it of items) {
-    const tol = Math.max(3, it.fontSize * 0.42);
+    const tol = Math.max(3, it.fontSize * 0.45);
     let line = lines.find(l => Math.abs(l.y - it.y) <= tol);
     if (!line) {
       line = { y: it.y, items: [] };
@@ -1360,12 +1363,12 @@ async function extractStructuredPdfLines(page) {
         const prev = l.items[i - 1];
         const curr = l.items[i];
         const gap = curr.x - (prev.x + prev.width);
-        const colThreshold = Math.max(22, curr.fontSize * 2.3);
+        const colThreshold = Math.max(16, curr.fontSize * 1.85);
         if (gap >= colThreshold) {
           cols.push(curCol);
           curCol = { x: curr.x, endX: curr.x + curr.width, runs: [curr] };
         } else {
-          curCol.runs.push({ ...curr, needSpace: gap > Math.max(1.5, curr.fontSize * 0.16) });
+          curCol.runs.push({ ...curr, needSpace: gap > Math.max(1.4, curr.fontSize * 0.15) });
           curCol.endX = Math.max(curCol.endX, curr.x + curr.width);
         }
       }
@@ -1374,7 +1377,7 @@ async function extractStructuredPdfLines(page) {
       const minX = l.items[0].x;
       const maxX = Math.max(...l.items.map(i => i.x + i.width));
       const maxSize = Math.max(...l.items.map(i => i.fontSize));
-      const plain = cols.map(c => c.runs.map((r, idx) => (idx > 0 && r.needSpace ? ' ' : '') + r.text).join('')).join('   ');
+      const plain = cols.map(c => runsToPlain(c.runs)).join('   ');
 
       let align = AlignmentType.LEFT;
       const leftM = minX;
@@ -1389,6 +1392,10 @@ async function extractStructuredPdfLines(page) {
   };
 }
 
+function runsToPlain(runs) {
+  return runs.map((r, idx) => (idx > 0 && r.needSpace ? ' ' : '') + r.text).join('').trim();
+}
+
 function buildTextRuns(runs) {
   return runs.map((r, idx) => new TextRun({
     text: (idx > 0 && r.needSpace ? ' ' : '') + r.text,
@@ -1397,6 +1404,149 @@ function buildTextRuns(runs) {
     size: Math.round(r.fontSize * 2),
     font: 'Calibri'
   }));
+}
+
+function clusterColumnAnchors(lines) {
+  const xs = [];
+  for (const l of lines) {
+    if (l.cols.length < 2) continue;
+    for (const c of l.cols) xs.push(c.x);
+  }
+  xs.sort((a, b) => a - b);
+  const clusters = [];
+  for (const x of xs) {
+    const last = clusters[clusters.length - 1];
+    if (last && x - last.max <= 28) {
+      last.sum += x;
+      last.count++;
+      last.max = x;
+      last.min = Math.min(last.min, x);
+    } else {
+      clusters.push({ min: x, max: x, sum: x, count: 1 });
+    }
+  }
+  return clusters.map(c => c.min);
+}
+
+function findColumnIndex(segX, anchors) {
+  let bestIdx = 0;
+  let bestDist = Infinity;
+  for (let i = 0; i < anchors.length; i++) {
+    const dist = Math.abs(segX - anchors[i]);
+    if (segX >= anchors[i] - 20 && (i === anchors.length - 1 || segX < anchors[i + 1] - 18)) {
+      return i;
+    }
+    if (dist < bestDist) {
+      bestDist = dist;
+      bestIdx = i;
+    }
+  }
+  return bestIdx;
+}
+
+function fitsWithinTableColumn(line, anchors) {
+  if (!anchors.length || line.cols.length !== 1) return false;
+  const seg = line.cols[0];
+  const colIdx = findColumnIndex(seg.x, anchors);
+  const anchor = anchors[colIdx];
+  if (Math.abs(seg.x - anchor) > 30) return false;
+  if (colIdx < anchors.length - 1) {
+    const nextAnchor = anchors[colIdx + 1];
+    if (seg.endX > nextAnchor + 12) return false;
+  }
+  return true;
+}
+
+function isNewListItem(text) {
+  return /^([•\-–—*]|\d+[.)]|[a-zA-Z][.)]|Bab\s+\d+|Bahagian\s+\d+|Unit\s+\d+)/i.test(text.trim());
+}
+
+function computeColumnWidthsDxa(anchors, maxTableX, pageWidth, contentWidthDxa) {
+  const rightEdge = Math.max(maxTableX + 10, pageWidth - 54);
+  const raw = anchors.map((ax, i) => {
+    const nextX = i < anchors.length - 1 ? anchors[i + 1] : rightEdge;
+    return Math.max(40, nextX - ax);
+  });
+  const totalRaw = raw.reduce((a, b) => a + b, 0) || 1;
+  const minDxa = Math.round(contentWidthDxa * 0.11);
+  const dxa = raw.map(w => Math.max(minDxa, Math.round((w / totalRaw) * contentWidthDxa)));
+  const sum = dxa.reduce((a, b) => a + b, 0);
+  dxa[dxa.length - 1] += (contentWidthDxa - sum);
+  return dxa;
+}
+
+function groupTableLogicalRows(tableLines, anchors) {
+  const numCols = anchors.length;
+  const dys = [];
+  for (let i = 1; i < tableLines.length; i++) {
+    const d = tableLines[i - 1].y - tableLines[i].y;
+    if (d > 4 && d < 40) dys.push(d);
+  }
+  dys.sort((a, b) => a - b);
+  const medianDy = dys.length ? dys[Math.floor(dys.length / 2)] : 14;
+
+  const mapped = tableLines.map(l => {
+    const slots = Array.from({ length: numCols }, () => []);
+    for (const c of l.cols) {
+      const idx = findColumnIndex(c.x, anchors);
+      if (slots[idx].length > 0) {
+        slots[idx].push({ ...c.runs[0], needSpace: true }, ...c.runs.slice(1));
+      } else {
+        slots[idx].push(...c.runs);
+      }
+    }
+    const allBold = l.cols.every(c => c.runs.every(r => r.bold));
+    const col0Text = runsToPlain(slots[0]);
+    const col0BoldStart = slots[0].length > 0 && slots[0][0].bold;
+    const filledCount = slots.filter(s => s.length > 0).length;
+    return { y: l.y, maxSize: l.maxSize, slots, allBold, col0Text, col0BoldStart, filledCount };
+  });
+
+  const rows = [];
+  for (let i = 0; i < mapped.length; i++) {
+    const cur = mapped[i];
+    const prev = i > 0 ? mapped[i - 1] : null;
+    const curRow = rows[rows.length - 1];
+
+    let startNewRow = false;
+    if (i === 0) {
+      startNewRow = true;
+    } else {
+      const dy = prev.y - cur.y;
+      const largeGap = dy > Math.max(medianDy * 1.42, cur.maxSize * 1.85);
+      const prevWasHeader = curRow.isHeader && !cur.allBold;
+      const freshCol0Lead = cur.col0Text && (
+        isNewListItem(cur.col0Text) ||
+        (cur.col0BoldStart && !prev.col0BoldStart && curRow.cells[0].length > 0)
+      );
+      if (largeGap || prevWasHeader || freshCol0Lead) {
+        startNewRow = true;
+      }
+    }
+
+    if (startNewRow) {
+      rows.push({
+        isHeader: i === 0 && (cur.allBold || cur.filledCount >= 2),
+        cells: cur.slots.map(runs => (runs.length ? [runs] : []))
+      });
+    } else {
+      for (let c = 0; c < numCols; c++) {
+        const runs = cur.slots[c];
+        if (!runs.length) continue;
+        const cellParas = curRow.cells[c];
+        const plain = runsToPlain(runs);
+        if (!cellParas.length || isNewListItem(plain)) {
+          cellParas.push(runs);
+        } else {
+          const lastPara = cellParas[cellParas.length - 1];
+          const lastRun = lastPara[lastPara.length - 1];
+          const needsSpace = lastRun && !lastRun.text.endsWith('-');
+          lastPara.push({ ...runs[0], needSpace: needsSpace }, ...runs.slice(1));
+        }
+      }
+    }
+  }
+  return rows;
 }
 
 async function convertPdfToWord(file, mode = 'smart') {
@@ -1438,75 +1588,159 @@ async function convertPdfToWord(file, mode = 'smart') {
       });
     }
   } else {
-    const THIN = { style: BorderStyle.SINGLE, size: 4, color: 'CBD5E1' };
+    const THIN = { style: BorderStyle.SINGLE, size: 6, color: 'CBD5E1' };
     const NONE = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
+    const HEADER_SHADE = { type: ShadingType.CLEAR, fill: 'F1F5F9', color: 'auto' };
 
     for (let p = 1; p <= pdf.numPages; p++) {
-      setProgress(`Menganalisis gaya & jadual halaman ${p}/${pdf.numPages}...`);
+      setProgress(`Menyusun jadual & gaya MS Word halaman ${p}/${pdf.numPages}...`);
       const page = await pdf.getPage(p);
       const info = await extractStructuredPdfLines(page);
+      const pageWTwip = Math.round(info.pageWidth * 20);
+      const pageHTwip = Math.round(info.pageHeight * 20);
+      const marginTwip = 1080;
+      const contentWidthDxa = Math.max(4000, pageWTwip - marginTwip * 2);
       const children = [];
 
       let i = 0;
       while (i < info.lines.length) {
         const line = info.lines[i];
 
-        // Kesan jadual (>=2 baris berturut-turut dengan >=2 kolum)
         if (line.cols.length >= 2) {
           const tableLines = [line];
+          let anchors = clusterColumnAnchors(tableLines);
           let j = i + 1;
-          while (j < info.lines.length && info.lines[j].cols.length >= 2 && (info.lines[j - 1].y - info.lines[j].y) < 42) {
-            tableLines.push(info.lines[j]);
-            j++;
+
+          while (j < info.lines.length) {
+            const nextL = info.lines[j];
+            const prevL = tableLines[tableLines.length - 1];
+            const dy = prevL.y - nextL.y;
+            if (dy > 52) break;
+
+            if (nextL.cols.length >= 2) {
+              tableLines.push(nextL);
+              anchors = clusterColumnAnchors(tableLines);
+              j++;
+            } else if (tableLines.length >= 2 && fitsWithinTableColumn(nextL, anchors)) {
+              tableLines.push(nextL);
+              j++;
+            } else if (tableLines.length === 1 && dy <= 24 && fitsWithinTableColumn(nextL, anchors)) {
+              // Semak jika ada baris berbilang kolum lagi selepas baris sambungan ini
+              const peek = info.lines[j + 1];
+              if (peek && (nextL.y - peek.y) <= 46 && (peek.cols.length >= 2 || fitsWithinTableColumn(peek, anchors))) {
+                tableLines.push(nextL);
+                j++;
+              } else {
+                break;
+              }
+            } else {
+              break;
+            }
           }
 
-          const isRealTable = tableLines.length >= 2;
-          const maxCols = Math.max(...tableLines.map(tl => tl.cols.length));
-          const cellBorder = isRealTable ? { top: THIN, bottom: THIN, left: THIN, right: THIN } : { top: NONE, bottom: NONE, left: NONE, right: NONE };
+          const isRealTable = tableLines.length >= 2 && anchors.length >= 2;
 
-          const rows = tableLines.map(tl => {
-            const cells = [];
-            for (let c = 0; c < maxCols; c++) {
-              const col = tl.cols[c];
-              const isLastRight = !isRealTable && maxCols === 2 && c === 1;
-              cells.push(new TableCell({
-                width: { size: Math.floor(100 / maxCols), type: WidthType.PERCENTAGE },
+          if (!isRealTable) {
+            const colCount = line.cols.length;
+            const colW = Math.floor(contentWidthDxa / colCount);
+            const widths = Array.from({ length: colCount }, () => colW);
+            const cells = line.cols.map((col, cIdx) => new TableCell({
+              width: { size: widths[cIdx], type: WidthType.DXA },
+              borders: { top: NONE, bottom: NONE, left: NONE, right: NONE },
+              margins: { top: 40, bottom: 40, left: 60, right: 60 },
+              children: [new Paragraph({
+                alignment: colCount === 2 && cIdx === 1 ? AlignmentType.RIGHT : AlignmentType.LEFT,
+                spacing: { after: 40 },
+                children: buildTextRuns(col.runs)
+              })]
+            }));
+            children.push(new Table({
+              width: { size: contentWidthDxa, type: WidthType.DXA },
+              columnWidths: widths,
+              layout: TableLayoutType.FIXED,
+              rows: [new TableRow({ children: cells })]
+            }));
+            children.push(new Paragraph({ spacing: { after: 80 }, children: [] }));
+          } else {
+            const maxTableX = Math.max(...tableLines.map(tl => tl.maxX));
+            const colWidthsDxa = computeColumnWidthsDxa(anchors, maxTableX, info.pageWidth, contentWidthDxa);
+            const logicalRows = groupTableLogicalRows(tableLines, anchors);
+            const cellBorder = { top: THIN, bottom: THIN, left: THIN, right: THIN };
+
+            const wordRows = logicalRows.map((row, rIdx) => {
+              const cells = row.cells.map((paras, cIdx) => new TableCell({
+                width: { size: colWidthsDxa[cIdx], type: WidthType.DXA },
                 borders: cellBorder,
-                margins: { top: 60, bottom: 60, left: 90, right: 90 },
-                children: [new Paragraph({
-                  alignment: isLastRight ? AlignmentType.RIGHT : AlignmentType.LEFT,
-                  spacing: { after: 40 },
-                  children: col ? buildTextRuns(col.runs) : [new TextRun('')]
-                })]
+                verticalAlign: VerticalAlign.TOP,
+                shading: rIdx === 0 && row.isHeader ? HEADER_SHADE : undefined,
+                margins: { top: 100, bottom: 100, left: 130, right: 130 },
+                children: paras.length
+                  ? paras.map((runs, pIdx) => new Paragraph({
+                      spacing: { before: pIdx > 0 ? 60 : 0, after: 40, line: 276 },
+                      children: buildTextRuns(runs)
+                    }))
+                  : [new Paragraph({ spacing: { after: 0 }, children: [new TextRun('')] })]
               }));
-            }
-            return new TableRow({ children: cells });
-          });
 
-          children.push(new Table({
-            width: { size: 100, type: WidthType.PERCENTAGE },
-            rows
-          }));
-          children.push(new Paragraph({ spacing: { after: 80 }, children: [] }));
+              return new TableRow({
+                tableHeader: rIdx === 0 && row.isHeader,
+                cantSplit: true,
+                children: cells
+              });
+            });
+
+            children.push(new Table({
+              width: { size: contentWidthDxa, type: WidthType.DXA },
+              columnWidths: colWidthsDxa,
+              layout: TableLayoutType.FIXED,
+              rows: wordRows
+            }));
+            children.push(new Paragraph({ spacing: { after: 120 }, children: [] }));
+          }
+
           i = j;
           continue;
         }
 
-        // Baris biasa / perenggan
+        // Baris teks biasa: gabung ayat sambungan jika perenggan melimpah ke baris baharu
+        const mergedRuns = [...line.cols[0].runs];
+        let lastLine = line;
+        let k = i + 1;
+        const isHeading1 = line.maxSize >= 15;
+        const isHeading2 = !isHeading1 && line.maxSize >= 12.5 && line.cols[0].runs.every(r => r.bold) && line.plain.length < 100;
+
+        if (!isHeading1 && !isHeading2 && line.align === AlignmentType.LEFT) {
+          while (k < info.lines.length) {
+            const nxt = info.lines[k];
+            const dy = lastLine.y - nxt.y;
+            if (nxt.cols.length >= 2 || nxt.align !== AlignmentType.LEFT) break;
+            if (dy > lastLine.maxSize * 1.65) break;
+            if (Math.abs(nxt.minX - line.minX) > 12) break;
+            if (lastLine.maxX < info.pageWidth * 0.62) break;
+            if (isNewListItem(nxt.plain)) break;
+
+            const prevLast = mergedRuns[mergedRuns.length - 1];
+            const needSp = prevLast && !prevLast.text.endsWith('-');
+            mergedRuns.push({ ...nxt.cols[0].runs[0], needSpace: needSp }, ...nxt.cols[0].runs.slice(1));
+            lastLine = nxt;
+            k++;
+          }
+        }
+
         const prevY = i > 0 ? info.lines[i - 1].y : line.y;
         const gapAbove = i > 0 ? Math.max(0, prevY - line.y - line.maxSize) : 0;
-        const isHeading = line.maxSize >= 13.5 || (line.cols[0].runs.every(r => r.bold) && line.plain.length < 90);
 
         children.push(new Paragraph({
+          heading: isHeading1 ? HeadingLevel.HEADING_1 : isHeading2 ? HeadingLevel.HEADING_2 : undefined,
           alignment: line.align,
           spacing: {
             before: gapAbove > 14 ? 140 : 0,
-            after: isHeading ? 120 : 80,
+            after: isHeading1 || isHeading2 ? 120 : 90,
             line: 276
           },
-          children: buildTextRuns(line.cols[0].runs)
+          children: buildTextRuns(mergedRuns)
         }));
-        i++;
+        i = k;
       }
 
       if (!children.length) {
@@ -1518,8 +1752,8 @@ async function convertPdfToWord(file, mode = 'smart') {
       sections.push({
         properties: {
           page: {
-            size: { width: Math.round(info.pageWidth * 20), height: Math.round(info.pageHeight * 20) },
-            margin: { top: 1080, right: 1080, bottom: 1080, left: 1080 }
+            size: { width: pageWTwip, height: pageHTwip },
+            margin: { top: marginTwip, right: marginTwip, bottom: marginTwip, left: marginTwip }
           }
         },
         children
@@ -1532,8 +1766,17 @@ async function convertPdfToWord(file, mode = 'smart') {
     title: file.name.replace(/\.[^.]+$/, ''),
     styles: {
       default: {
+        heading1: {
+          run: { font: 'Calibri', size: 32, bold: true, color: '0F172A' },
+          paragraph: { spacing: { before: 180, after: 120 } }
+        },
+        heading2: {
+          run: { font: 'Calibri', size: 26, bold: true, color: '1E293B' },
+          paragraph: { spacing: { before: 140, after: 80 } }
+        },
         document: {
-          run: { font: 'Calibri', size: 22, color: '111827' }
+          run: { font: 'Calibri', size: 22, color: '111827' },
+          paragraph: { spacing: { line: 276, after: 90 } }
         }
       }
     },

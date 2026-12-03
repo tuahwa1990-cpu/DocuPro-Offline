@@ -79,9 +79,9 @@ jobs:
           tag_name: v${{ steps.meta.outputs.version }}
           name: DocuPro Offline v${{ steps.meta.outputs.version }}
           body: |
-            - Pembaca Word baharu mengikut susun atur rasmi Microsoft Word (margin, kepala surat, jadual & pemisah halaman)
-            - Word ke PDF dinaik taraf: jana halaman demi halaman tepat mengikut susun atur MS Word
-            - PDF ke Word (.docx OOXML): pengesanan bold, italic, saiz font, penjajaran & jadual + Mod Kekal Susun Atur 100%
-            - Alat Baharu: PDF ke Excel (.xlsx OOXML) dan Excel (.xlsx/CSV) ke PDF (Landskap/Potret)
+            - Baiki susun atur jadual PDF ke Word: cantum baris teks berbilang baris di dalam sel yang betul
+            - Lebar kolum jadual berkadar sebenar (DXA) + warna header & jarak sel kemas
+            - Gaya standard Microsoft Word (Normal, Heading 1, Heading 2) serasi Word 2007 hingga 365
+            - Gabung semula ayat perenggan yang terputus baris supaya mudah disunting
           files: DocuPro-Offline.apk
           make_latest: true
