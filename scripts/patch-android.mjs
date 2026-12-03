@@ -224,6 +224,12 @@ if (!manifest.includes('REQUEST_INSTALL_PACKAGES')) {
     '    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n\n    <application'
   );
 }
+if (!manifest.includes('android.permission.CAMERA')) {
+  manifest = manifest.replace(
+    '<application',
+    '    <uses-permission android:name="android.permission.CAMERA" />\n    <uses-feature android:name="android.hardware.camera" android:required="false" />\n\n    <application'
+  );
+}
 if (!manifest.includes('DocuPro-File-Intents')) {
   const intentFilters = `
             <!-- DocuPro-File-Intents -->
@@ -283,7 +289,6 @@ if (fs.existsSync(keystorePath)) {
             signingConfig signingConfigs.release`
     );
     fs.writeFileSync(buildGradlePath, gradle, 'utf8');
-    console.log('Configured release signing in build.gradle');
   }
 }
-console.log('Android native patch complete');
+console.log('Android native patch v1.3.0 complete');

@@ -16,7 +16,7 @@
     </div>
     <button id="update-btn" class="update-pill" title="Semak Kemaskini">
       <span id="update-dot" class="dot hidden"></span>
-      🔄 <span id="ver-label">v1.2.1</span>
+      🔄 <span id="ver-label">v1.3.0</span>
     </button>
   </header>
 
@@ -32,7 +32,29 @@
         <div class="hero-icon">📖</div>
       </div>
 
-      <div class="section-label">✨ Penukar & Pengurus Dokumen</div>
+      <div class="section-label">✨ Alat Baharu & Pintar</div>
+
+      <div class="grid mb-14">
+        <button class="tool-card grad-teal" data-tool="scanpdf">
+          <div class="icon">📷</div>
+          <h3>Imbas Kamera</h3>
+          <p>Scan dokumen jadi PDF</p>
+        </button>
+        <button class="tool-card grad-violet" data-tool="signpdf">
+          <div class="icon">✍️</div>
+          <h3>Tandatangan PDF</h3>
+          <p>Sign & tarikh terus</p>
+        </button>
+        <button class="tool-card wide grad-orange" data-tool="watermark">
+          <div class="icon">🛡️</div>
+          <div>
+            <h3>Cap Air & Nombor Halaman PDF</h3>
+            <p>Palang keselamatan (cth: Urusan Bank / Sulit) & nombor muka surat</p>
+          </div>
+        </button>
+      </div>
+
+      <div class="section-label">🔄 Penukar & Pengurus Dokumen</div>
 
       <div class="grid">
         <button class="tool-card grad-blue" data-tool="pdf2word">
@@ -82,10 +104,17 @@
         <h2 id="tool-title">Alat</h2>
         <p id="tool-desc" class="muted"></p>
 
+        <div id="camera-bar" class="camera-bar hidden">
+          <label class="camera-btn" for="scan-cam-input">
+            📷 Tangkap Guna Kamera
+            <input id="scan-cam-input" type="file" accept="image/*" capture="environment" hidden />
+          </label>
+        </div>
+
         <label class="dropzone" for="file-input">
           <input id="file-input" type="file" hidden />
           <div class="drop-emoji">📂</div>
-          <div class="drop-text">Ketik untuk Pilih Fail</div>
+          <div id="drop-text" class="drop-text">Ketik untuk Pilih Fail</div>
           <small id="file-hint" class="muted"></small>
         </label>
 
@@ -94,10 +123,10 @@
 
         <label class="toggle-row">
           <input id="auto-open-chk" type="checkbox" checked />
-          <span>📖 Buka terus dalam <strong>Reader</strong> selepas siap ditukar</span>
+          <span>📖 Buka terus dalam <strong>Reader</strong> selepas siap</span>
         </label>
 
-        <button id="convert-btn" class="primary-btn" disabled>🚀 Mula Tukar Sekarang</button>
+        <button id="convert-btn" class="primary-btn" disabled>🚀 Mula Proses Sekarang</button>
 
         <div id="progress-box" class="progress-box hidden">
           <div class="spinner"></div>
@@ -162,7 +191,6 @@
           </div>
         </div>
 
-        <!-- Bar Navigasi Halaman / Slaid / Bab -->
         <div id="pager-nav" class="pdf-nav hidden">
           <button id="pager-prev" class="ctrl-btn">◀ Sebelum</button>
           <span class="pdf-page-stat">
@@ -172,15 +200,12 @@
           <button id="pager-next" class="ctrl-btn">Seterus ▶</button>
         </div>
 
-        <!-- Tab Lembaran Excel -->
         <div id="sheet-tabs" class="sheet-tabs hidden"></div>
-
-        <!-- Paparan Kandungan -->
         <div id="reader-stage" class="reader-stage theme-light"></div>
       </div>
     </section>
 
-    <!-- TAB 3: FAIL SAYA (SEJARAH PENUKARAN) -->
+    <!-- TAB 3: FAIL SAYA -->
     <section id="files-view" class="hidden">
       <div class="files-head">
         <div>
@@ -193,7 +218,6 @@
     </section>
   </main>
 
-  <!-- NAVIGASI BAWAH -->
   <nav class="bottom-nav">
     <button class="nav-item active" data-nav="home">
       <span>🛠️</span><small>Alat</small>
@@ -213,7 +237,7 @@
         <h3>🚀 Kemaskini DocuPro</h3>
         <button id="close-update-btn" class="close-x">✕</button>
       </div>
-      <p class="muted">Versi dipasang: <strong id="cur-ver-txt">v1.2.1</strong></p>
+      <p class="muted">Versi dipasang: <strong id="cur-ver-txt">v1.3.0</strong></p>
       <div id="update-status" class="update-status">Menyemak GitHub Releases...</div>
       <pre id="update-notes" class="update-notes hidden"></pre>
       <div class="modal-actions">

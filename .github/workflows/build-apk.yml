@@ -79,7 +79,8 @@ jobs:
           tag_name: v${{ steps.meta.outputs.version }}
           name: DocuPro Offline v${{ steps.meta.outputs.version }}
           body: |
-            - Kemaskini 1-ketik terus di dalam aplikasi (muat turun + bar kemajuan + terus buka pemasang Android)
-            - Tandatangan Release Keystore tetap: kemaskini masa depan terus timpa (Update) tanpa perlu uninstall versi lama
+            - Alat Baharu: Tandatangan Digital PDF (lukis jari + tarikh automatik)
+            - Alat Baharu: Imbas Kamera Pintar (penapis Dokumen Cerah & Fotostat B&W ke PDF)
+            - Alat Baharu: Cap Air Keselamatan (Watermark) & Nombor Halaman PDF
           files: DocuPro-Offline.apk
           make_latest: true
