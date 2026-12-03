@@ -79,8 +79,9 @@ jobs:
           tag_name: v${{ steps.meta.outputs.version }}
           name: DocuPro Offline v${{ steps.meta.outputs.version }}
           body: |
-            - Alat Baharu: Tandatangan Digital PDF (lukis jari + tarikh automatik)
-            - Alat Baharu: Imbas Kamera Pintar (penapis Dokumen Cerah & Fotostat B&W ke PDF)
-            - Alat Baharu: Cap Air Keselamatan (Watermark) & Nombor Halaman PDF
+            - Pembaca Word baharu mengikut susun atur rasmi Microsoft Word (margin, kepala surat, jadual & pemisah halaman)
+            - Word ke PDF dinaik taraf: jana halaman demi halaman tepat mengikut susun atur MS Word
+            - PDF ke Word (.docx OOXML): pengesanan bold, italic, saiz font, penjajaran & jadual + Mod Kekal Susun Atur 100%
+            - Alat Baharu: PDF ke Excel (.xlsx OOXML) dan Excel (.xlsx/CSV) ke PDF (Landskap/Potret)
           files: DocuPro-Offline.apk
           make_latest: true

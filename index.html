@@ -11,12 +11,12 @@
       <div class="brand-logo">DP</div>
       <div>
         <h1>DocuPro <span>Pro</span></h1>
-        <p>Pembaca Universal & Penukar Offline</p>
+        <p>Enjin MS Office & Pembaca Offline</p>
       </div>
     </div>
     <button id="update-btn" class="update-pill" title="Semak Kemaskini">
       <span id="update-dot" class="dot hidden"></span>
-      🔄 <span id="ver-label">v1.3.0</span>
+      🔄 <span id="ver-label">v1.4.0</span>
     </button>
   </header>
 
@@ -25,14 +25,39 @@
     <section id="home-view">
       <div class="hero-banner" id="open-reader-card">
         <div class="hero-text">
-          <span class="hero-tag">PEMBACA UNIVERSAL</span>
+          <span class="hero-tag">PEMBACA UNIVERSAL • SUSUN ATUR WORD</span>
           <h2>Buka Pelbagai Format Fail</h2>
-          <p>PDF • Word • Excel • PowerPoint • EPUB • ZIP • Markdown • Imej</p>
+          <p>PDF • Word (.docx) • Excel (.xlsx) • PowerPoint • EPUB • ZIP • Imej</p>
         </div>
         <div class="hero-icon">📖</div>
       </div>
 
-      <div class="section-label">✨ Alat Baharu & Pintar</div>
+      <div class="section-label">📊 Penukar Microsoft Office (OOXML Terkini)</div>
+
+      <div class="grid mb-14">
+        <button class="tool-card grad-blue" data-tool="pdf2word">
+          <div class="icon">W</div>
+          <h3>PDF → Word</h3>
+          <p>Format .docx MS Word</p>
+        </button>
+        <button class="tool-card grad-coral" data-tool="word2pdf">
+          <div class="icon">P</div>
+          <h3>Word → PDF</h3>
+          <p>Kekal susun atur Word</p>
+        </button>
+        <button class="tool-card grad-green-xl" data-tool="pdf2excel">
+          <div class="icon">X</div>
+          <h3>PDF → Excel</h3>
+          <p>Ekstrak jadual ke .xlsx</p>
+        </button>
+        <button class="tool-card grad-lime" data-tool="excel2pdf">
+          <div class="icon">📑</div>
+          <h3>Excel → PDF</h3>
+          <p>Tukar .xlsx/CSV ke PDF</p>
+        </button>
+      </div>
+
+      <div class="section-label">✨ Alat Pintar & Keselamatan</div>
 
       <div class="grid mb-14">
         <button class="tool-card grad-teal" data-tool="scanpdf">
@@ -54,19 +79,9 @@
         </button>
       </div>
 
-      <div class="section-label">🔄 Penukar & Pengurus Dokumen</div>
+      <div class="section-label">🛠️ Pengurus PDF & Imej</div>
 
       <div class="grid">
-        <button class="tool-card grad-blue" data-tool="pdf2word">
-          <div class="icon">W</div>
-          <h3>PDF → Word</h3>
-          <p>Tukar PDF ke .docx</p>
-        </button>
-        <button class="tool-card grad-coral" data-tool="word2pdf">
-          <div class="icon">P</div>
-          <h3>Word → PDF</h3>
-          <p>Tukar .docx ke PDF</p>
-        </button>
         <button class="tool-card grad-purple" data-tool="pdf2img">
           <div class="icon">🖼</div>
           <h3>PDF → Imej</h3>
@@ -162,7 +177,7 @@
       <div id="reader-empty" class="panel center-box">
         <div class="big-emoji">📚</div>
         <h2>Pembaca Dokumen Universal</h2>
-        <p class="muted">Buka dokumen terus di dalam aplikasi tanpa perlu keluar.</p>
+        <p class="muted">Memaparkan dokumen Word mengikut susun atur rasmi Microsoft Word.</p>
         <div class="format-chips">
           <span class="chip c-red">PDF</span>
           <span class="chip c-blue">Word .docx</span>
@@ -187,6 +202,7 @@
             <span id="zoom-label" class="zoom-label">100%</span>
             <button id="zoom-in-btn" class="ctrl-btn">+</button>
             <button id="theme-btn" class="ctrl-btn">☀️ Cerah</button>
+            <button id="docx-mode-btn" class="ctrl-btn accent hidden">📱 Mod Teks</button>
             <button id="zip-back-btn" class="ctrl-btn accent hidden">📦 Senarai ZIP</button>
           </div>
         </div>
@@ -237,11 +253,11 @@
         <h3>🚀 Kemaskini DocuPro</h3>
         <button id="close-update-btn" class="close-x">✕</button>
       </div>
-      <p class="muted">Versi dipasang: <strong id="cur-ver-txt">v1.3.0</strong></p>
+      <p class="muted">Versi dipasang: <strong id="cur-ver-txt">v1.4.0</strong></p>
       <div id="update-status" class="update-status">Menyemak GitHub Releases...</div>
       <pre id="update-notes" class="update-notes hidden"></pre>
       <div class="modal-actions">
-        <button id="download-apk-btn" class="success-btn hidden">⬇ Muat Turun APK Terbaru</button>
+        <button id="download-apk-btn" class="success-btn hidden">⬇ Muat Turun & Pasang Sekarang</button>
         <button id="recheck-update-btn" class="secondary-btn">🔄 Semak Semula</button>
       </div>
     </div>

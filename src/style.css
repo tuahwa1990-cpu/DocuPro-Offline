@@ -97,9 +97,9 @@ main { padding: 14px; max-width: 740px; margin: 0 auto; }
 .hero-banner:active { transform: scale(0.98); }
 .hero-tag {
   display: inline-block;
-  font-size: 0.66rem;
+  font-size: 0.64rem;
   font-weight: 800;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.05em;
   background: rgba(255, 255, 255, 0.22);
   padding: 3px 8px;
   border-radius: 999px;
@@ -151,16 +151,18 @@ main { padding: 14px; max-width: 740px; margin: 0 auto; }
   gap: 14px;
 }
 
-.grad-teal    { background: linear-gradient(135deg, #0d9488, #06b6d4); }
-.grad-violet  { background: linear-gradient(135deg, #6366f1, #ec4899); }
-.grad-orange  { background: linear-gradient(135deg, #ea580c, #f59e0b); }
-.grad-blue    { background: linear-gradient(135deg, #2563eb, #0284c7); }
-.grad-coral   { background: linear-gradient(135deg, #ef4444, #f97316); }
-.grad-purple  { background: linear-gradient(135deg, #7c3aed, #c026d3); }
-.grad-emerald { background: linear-gradient(135deg, #059669, #0d9488); }
-.grad-amber   { background: linear-gradient(135deg, #d97706, #eab308); }
-.grad-cyan    { background: linear-gradient(135deg, #0891b2, #3b82f6); }
-.grad-rose    { background: linear-gradient(135deg, #e11d48, #9333ea); }
+.grad-green-xl { background: linear-gradient(135deg, #15803d, #10b981); }
+.grad-lime     { background: linear-gradient(135deg, #4d7c0f, #16a34a); }
+.grad-teal     { background: linear-gradient(135deg, #0d9488, #06b6d4); }
+.grad-violet   { background: linear-gradient(135deg, #6366f1, #ec4899); }
+.grad-orange   { background: linear-gradient(135deg, #ea580c, #f59e0b); }
+.grad-blue     { background: linear-gradient(135deg, #2563eb, #0284c7); }
+.grad-coral    { background: linear-gradient(135deg, #ef4444, #f97316); }
+.grad-purple   { background: linear-gradient(135deg, #7c3aed, #c026d3); }
+.grad-emerald  { background: linear-gradient(135deg, #059669, #0d9488); }
+.grad-amber    { background: linear-gradient(135deg, #d97706, #eab308); }
+.grad-cyan     { background: linear-gradient(135deg, #0891b2, #3b82f6); }
+.grad-rose     { background: linear-gradient(135deg, #e11d48, #9333ea); }
 
 .tool-card h3 { margin: 10px 0 3px; font-size: 0.98rem; color: #fff; }
 .tool-card.wide h3 { margin-top: 0; }
@@ -274,7 +276,6 @@ main { padding: 14px; max-width: 740px; margin: 0 auto; }
 }
 .opt-row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 
-/* SIGNATURE PAD */
 .sig-wrap {
   background: #0b1020;
   border: 1px solid var(--border);
@@ -520,13 +521,36 @@ main { padding: 14px; max-width: 740px; margin: 0 auto; }
   min-height: 55vh;
   max-height: 70vh;
   overflow: auto;
-  padding: 16px;
+  padding: 14px;
   -webkit-overflow-scrolling: touch;
 }
 .reader-stage.theme-light { background: #ffffff; color: #111827; }
 .reader-stage.theme-sepia { background: #f6eedc; color: #3d2f1e; }
 .reader-stage.theme-ocean { background: #0c233a; color: #e0f2fe; }
 .reader-stage.theme-dark  { background: #111827; color: #e5e7eb; }
+
+/* PAPARAN SUSUN ATUR MICROSOFT WORD SEBENAR */
+.docx-word-desk {
+  background: #cbd5e1;
+  border-radius: 12px;
+  padding: 12px 6px;
+}
+.reader-stage.theme-dark .docx-word-desk { background: #1e293b; }
+.docx-page-frame {
+  margin: 0 auto 14px;
+  overflow: hidden;
+  background: #ffffff;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.24);
+  border-radius: 3px;
+}
+.reader-stage.theme-dark .docx-page-frame,
+.reader-stage.theme-ocean .docx-page-frame {
+  filter: invert(0.92) hue-rotate(180deg);
+}
+.docx-word-desk .docx-wrapper {
+  background: transparent !important;
+  padding: 0 !important;
+}
 
 .reader-stage canvas.pdf-canvas {
   display: block;

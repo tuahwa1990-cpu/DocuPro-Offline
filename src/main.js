@@ -3,8 +3,21 @@ import { PDFDocument, StandardFonts, rgb, degrees } from 'pdf-lib';
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.js?url';
 import mammothPkg from 'mammoth/mammoth.browser.min.js';
+import * as docxPreview from 'docx-preview';
 import html2canvas from 'html2canvas';
-import { Document, Packer, Paragraph, TextRun, PageBreak } from 'docx';
+import {
+  Document,
+  Packer,
+  Paragraph,
+  TextRun,
+  AlignmentType,
+  Table,
+  TableRow,
+  TableCell,
+  WidthType,
+  BorderStyle,
+  ImageRun
+} from 'docx';
 import JSZip from 'jszip';
 import * as XLSX from 'xlsx';
 import { Capacitor } from '@capacitor/core';
@@ -14,12 +27,41 @@ import { Browser } from '@capacitor/browser';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
 const mammoth = mammothPkg?.convertToHtml ? mammothPkg : window.mammoth;
+const renderDocxAsync = docxPreview?.renderAsync || docxPreview?.default?.renderAsync;
 
-const APP_VERSION = '1.3.0';
+const APP_VERSION = '1.4.0';
 const GITHUB_REPO = 'tuahwa1990-cpu/DocuPro-Offline';
 const HISTORY_KEY = 'docupro_converted_files_v1';
 
 const TOOLS = {
+  pdf2word: {
+    title: 'PDF → Word (.docx OOXML)',
+    desc: 'Hasilkan fail .docx rasmi Microsoft Word terkini dengan pengesanan bold, saiz font, penjajaran & jadual.',
+    accept: '.pdf,application/pdf',
+    multiple: false,
+    hint: 'Pilih 1 fail PDF'
+  },
+  word2pdf: {
+    title: 'Word (.docx) → PDF',
+    desc: 'Tukar dokumen Microsoft Word kepada PDF mengikut susun atur halaman, margin, kepala surat & jadual sebenar.',
+    accept: '.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    multiple: false,
+    hint: 'Pilih 1 fail .docx'
+  },
+  pdf2excel: {
+    title: 'PDF → Excel (.xlsx OOXML)',
+    desc: 'Ekstrak baris & lajur jadual daripada PDF kepada fail Microsoft Excel (.xlsx) terkini yang boleh disunting.',
+    accept: '.pdf,application/pdf',
+    multiple: false,
+    hint: 'Pilih 1 fail PDF berjadual'
+  },
+  excel2pdf: {
+    title: 'Excel (.xlsx / .csv) → PDF',
+    desc: 'Tukar hamparan Microsoft Excel atau CSV kepada dokumen PDF A4 kemas berjadual.',
+    accept: '.xlsx,.xls,.ods,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv',
+    multiple: false,
+    hint: 'Pilih 1 fail .xlsx, .xls, .ods atau .csv'
+  },
   scanpdf: {
     title: '📷 Imbas Kamera Pintar → PDF',
     desc: 'Tangkap gambar dokumen/resit satu demi satu dengan penapis jelas terus jadi PDF A4.',
@@ -40,20 +82,6 @@ const TOOLS = {
     accept: '.pdf,application/pdf',
     multiple: false,
     hint: 'Pilih 1 fail PDF'
-  },
-  pdf2word: {
-    title: 'PDF → Word (.docx)',
-    desc: 'Ekstrak teks daripada PDF kepada dokumen Word yang boleh disunting.',
-    accept: '.pdf,application/pdf',
-    multiple: false,
-    hint: 'Pilih 1 fail PDF'
-  },
-  word2pdf: {
-    title: 'Word (.docx) → PDF',
-    desc: 'Tukar dokumen Word kepada format PDF saiz A4.',
-    accept: '.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    multiple: false,
-    hint: 'Pilih 1 fail .docx'
   },
   pdf2img: {
     title: 'PDF → Imej (JPG / PNG)',
@@ -100,15 +128,13 @@ let lastBlobUrl = null;
 let lastFileName = null;
 const webFileCache = new Map();
 
-// State Pad Tandatangan
 let sigCanvas = null;
 let sigCtx = null;
 let sigHasStroke = false;
 let sigInkColor = '#0f172a';
 
-// State Reader Universal
 const readerState = {
-  type: null,
+  type: null, // 'pdf' | 'docx-print' | 'html' | 'xlsx' | 'pptx' | 'epub' | 'zip' | 'text' | 'image'
   pdfDoc: null,
   page: 1,
   total: 1,
@@ -119,6 +145,8 @@ const readerState = {
   epubChapters: [],
   zipObj: null,
   zipName: null,
+  docxBuffer: null,
+  docxPrintMode: true,
   objectUrls: [],
   currentShareUri: null,
   currentBlob: null,
@@ -169,6 +197,7 @@ const readerShareBtn = document.getElementById('reader-share-btn');
 const readerStage = document.getElementById('reader-stage');
 const zoomLabel = document.getElementById('zoom-label');
 const themeBtn = document.getElementById('theme-btn');
+const docxModeBtn = document.getElementById('docx-mode-btn');
 const zipBackBtn = document.getElementById('zip-back-btn');
 const pagerNav = document.getElementById('pager-nav');
 const pagerPrefix = document.getElementById('pager-prefix');
@@ -178,7 +207,6 @@ const sheetTabs = document.getElementById('sheet-tabs');
 
 const savedFilesList = document.getElementById('saved-files-list');
 
-// Elemen Update
 const updateBtn = document.getElementById('update-btn');
 const updateDot = document.getElementById('update-dot');
 const updateModal = document.getElementById('update-modal');
@@ -331,7 +359,7 @@ function isNewerVersion(remote, local) {
 setTimeout(() => checkForUpdates(true), 2200);
 
 // ==================================================
-// 2. PEMBACA DOKUMEN UNIVERSAL (MULTI-FORMAT)
+// 2. PEMBACA DOKUMEN UNIVERSAL (TERMASUK SUSUN ATUR MS WORD)
 // ==================================================
 readerFileInput.addEventListener('change', async (e) => {
   const file = e.target.files?.[0];
@@ -345,6 +373,14 @@ document.getElementById('zoom-out-btn').addEventListener('click', () => changeZo
 themeBtn.addEventListener('click', () => {
   readerState.themeIdx = (readerState.themeIdx + 1) % THEMES.length;
   applyReaderTheme();
+});
+
+docxModeBtn.addEventListener('click', async () => {
+  if (!readerState.docxBuffer) return;
+  readerState.docxPrintMode = !readerState.docxPrintMode;
+  readerState.zoom = 1.0;
+  zoomLabel.textContent = '100%';
+  await renderDocxInReader(readerState.docxBuffer);
 });
 
 document.getElementById('pager-prev').addEventListener('click', () => goPager(readerState.page - 1));
@@ -394,6 +430,7 @@ async function openFileInReader(blobOrFile, name, opts = {}) {
   readerFilename.textContent = name;
   pagerNav.classList.add('hidden');
   sheetTabs.classList.add('hidden');
+  docxModeBtn.classList.add('hidden');
   if (!opts.fromZip) {
     readerState.zipObj = null;
     readerState.zipName = null;
@@ -405,6 +442,8 @@ async function openFileInReader(blobOrFile, name, opts = {}) {
   readerState.currentBlob = blobOrFile;
   readerState.currentName = name;
   readerState.currentShareUri = opts.shareUri || null;
+  readerState.docxBuffer = null;
+  readerState.docxPrintMode = true;
   readerShareBtn.classList.toggle('hidden', !readerState.currentShareUri && Capacitor.isNativePlatform());
 
   readerStage.innerHTML = '<div class="progress-box"><div class="spinner"></div><span>Membuka dokumen...</span></div>';
@@ -430,11 +469,10 @@ async function openFileInReader(blobOrFile, name, opts = {}) {
       setupPager('Hal', readerState.pdfDoc.numPages);
       await renderCurrentPdfPage();
     } else if (ext === 'docx') {
-      readerState.type = 'html';
       readerBadge.textContent = 'WORD';
-      const ab = await blobOrFile.arrayBuffer();
-      const res = await mammoth.convertToHtml({ arrayBuffer: ab });
-      readerStage.innerHTML = `<div class="doc-content" style="font-size:15px">${sanitizeHtml(res.value) || '<p>(Dokumen kosong)</p>'}</div>`;
+      readerState.docxBuffer = await blobOrFile.arrayBuffer();
+      docxModeBtn.classList.remove('hidden');
+      await renderDocxInReader(readerState.docxBuffer);
     } else if (['xlsx', 'xls', 'ods', 'csv'].includes(ext)) {
       readerState.type = 'xlsx';
       readerBadge.textContent = ext.toUpperCase();
@@ -486,6 +524,69 @@ async function openFileInReader(blobOrFile, name, opts = {}) {
   } catch (err) {
     readerStage.innerHTML = `<p style="color:#ef4444;font-weight:700">Tidak dapat membuka fail ini: ${escapeHtml(err?.message || err)}</p>`;
   }
+}
+
+async function renderDocxInReader(arrayBuffer) {
+  if (readerState.docxPrintMode && renderDocxAsync) {
+    try {
+      readerState.type = 'docx-print';
+      docxModeBtn.textContent = '📱 Mod Teks';
+      readerStage.innerHTML = '<div id="docx-word-desk" class="docx-word-desk"></div>';
+      const desk = document.getElementById('docx-word-desk');
+
+      await renderDocxAsync(arrayBuffer.slice(0), desk, desk, {
+        className: 'docx',
+        inWrapper: true,
+        ignoreWidth: false,
+        ignoreHeight: false,
+        breakPages: true,
+        useBase64URL: true
+      });
+
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const sections = Array.from(desk.querySelectorAll('section.docx'));
+      if (!sections.length) throw new Error('Tiada halaman Word ditemui');
+
+      sections.forEach(sec => {
+        const w = sec.offsetWidth || parseFloat(getComputedStyle(sec).width) || 794;
+        const h = sec.offsetHeight || parseFloat(getComputedStyle(sec).height) || 1123;
+        sec.dataset.origW = String(w);
+        sec.dataset.origH = String(h);
+        const frame = document.createElement('div');
+        frame.className = 'docx-page-frame';
+        sec.parentNode.insertBefore(frame, sec);
+        frame.appendChild(sec);
+      });
+
+      rescaleDocxPages();
+      return;
+    } catch (e) {
+      console.warn('docx-preview fallback to mammoth:', e);
+    }
+  }
+
+  // Mod Teks Responsif (Mammoth)
+  readerState.type = 'html';
+  docxModeBtn.textContent = '📄 Susun Atur Word';
+  const res = await mammoth.convertToHtml({ arrayBuffer: arrayBuffer.slice(0) });
+  readerStage.innerHTML = `<div class="doc-content" style="font-size:${Math.round(15 * readerState.zoom)}px">${sanitizeHtml(res.value) || '<p>(Dokumen kosong)</p>'}</div>`;
+}
+
+function rescaleDocxPages() {
+  const frames = readerStage.querySelectorAll('.docx-page-frame');
+  const availW = Math.max(250, readerStage.clientWidth - 44);
+  frames.forEach(frame => {
+    const sec = frame.querySelector('section.docx');
+    if (!sec) return;
+    const origW = parseFloat(sec.dataset.origW) || 794;
+    const origH = parseFloat(sec.dataset.origH) || 1123;
+    const scale = (availW / origW) * readerState.zoom;
+    sec.style.margin = '0';
+    sec.style.transformOrigin = 'top left';
+    sec.style.transform = `scale(${scale})`;
+    frame.style.width = `${Math.floor(origW * scale)}px`;
+    frame.style.height = `${Math.floor(origH * scale)}px`;
+  });
 }
 
 function setupPager(prefix, total) {
@@ -678,6 +779,7 @@ function changeZoom(delta) {
   zoomLabel.textContent = `${Math.round(readerState.zoom * 100)}%`;
 
   if (readerState.type === 'pdf') renderCurrentPdfPage();
+  else if (readerState.type === 'docx-print') rescaleDocxPages();
   else if (['html', 'pptx', 'epub'].includes(readerState.type)) {
     const el = readerStage.querySelector('.doc-content');
     if (el) el.style.fontSize = `${Math.round(15 * readerState.zoom)}px`;
@@ -723,7 +825,7 @@ async function renderSavedFiles() {
 
   items.forEach((item, idx) => {
     const ext = (item.name.split('.').pop() || 'FILE').toUpperCase();
-    const colorClass = ext === 'PDF' ? 'c-red' : ext === 'DOCX' ? 'c-blue' : ext === 'ZIP' ? 'c-amber' : 'c-purple';
+    const colorClass = ext === 'PDF' ? 'c-red' : ext === 'DOCX' ? 'c-blue' : ext === 'XLSX' ? 'c-green' : ext === 'ZIP' ? 'c-amber' : 'c-purple';
     const card = document.createElement('div');
     card.className = 'saved-card';
     card.innerHTML = `
@@ -793,7 +895,7 @@ async function openSavedHistoryItem(item) {
 }
 
 // ==================================================
-// 4. ALAT PENUKAR, SCANNER, TANDATANGAN & CAP AIR
+// 4. ENJIN PENUKAR MICROSOFT OFFICE & ALAT PDF
 // ==================================================
 fileInput.addEventListener('change', async (e) => {
   const files = Array.from(e.target.files || []);
@@ -848,7 +950,39 @@ function renderOptions(toolKey) {
   sigCtx = null;
   sigHasStroke = false;
 
-  if (toolKey === 'scanpdf') {
+  if (toolKey === 'pdf2word') {
+    optionsEl.innerHTML = `
+      <label>Mod Penukaran Microsoft Word (.docx)
+        <select id="opt-p2w-mode">
+          <option value="smart" selected>📝 Boleh Sunting Pintar (Bold, Saiz, Penjajaran & Jadual)</option>
+          <option value="exact">📐 Kekal Susun Atur 100% (Untuk Borang/Imbasan Kompleks)</option>
+        </select>
+      </label>`;
+  } else if (toolKey === 'pdf2excel') {
+    optionsEl.innerHTML = `
+      <label>Susunan Lembaran Excel (.xlsx)
+        <select id="opt-p2x-mode">
+          <option value="perpage" selected>📑 1 Halaman PDF = 1 Lembaran (Sheet)</option>
+          <option value="single">📊 Gabung Semua Halaman dalam 1 Lembaran</option>
+        </select>
+      </label>`;
+  } else if (toolKey === 'excel2pdf') {
+    optionsEl.innerHTML = `
+      <div class="opt-row-2">
+        <label>Orientasi Kertas A4
+          <select id="opt-x2p-orient">
+            <option value="landscape" selected>Landskap (Jadual Lebar)</option>
+            <option value="portrait">Potret (Menegak)</option>
+          </select>
+        </label>
+        <label>Pilihan Lembaran
+          <select id="opt-x2p-sheets">
+            <option value="all" selected>Semua Lembaran</option>
+            <option value="first">Lembaran Pertama</option>
+          </select>
+        </label>
+      </div>`;
+  } else if (toolKey === 'scanpdf') {
     optionsEl.innerHTML = `
       <label>Penapis Imbasan Dokumen
         <select id="opt-scan-filter">
@@ -1086,7 +1220,27 @@ async function runConversion() {
     let outBlob, outName, extraNote = '';
     const baseName = selectedFiles[0].name.replace(/\.[^.]+$/, '');
 
-    if (currentTool === 'scanpdf') {
+    if (currentTool === 'pdf2word') {
+      const mode = document.getElementById('opt-p2w-mode').value;
+      outBlob = await convertPdfToWord(selectedFiles[0], mode);
+      outName = `${baseName}.docx`;
+      extraNote = 'Format OOXML (.docx) rasmi serasi Microsoft Word terkini.';
+    } else if (currentTool === 'word2pdf') {
+      outBlob = await convertWordToPdf(selectedFiles[0]);
+      outName = `${baseName}.pdf`;
+      extraNote = 'PDF dijana tepat mengikut susun atur halaman Microsoft Word.';
+    } else if (currentTool === 'pdf2excel') {
+      const mode = document.getElementById('opt-p2x-mode').value;
+      outBlob = await convertPdfToExcel(selectedFiles[0], mode);
+      outName = `${baseName}.xlsx`;
+      extraNote = 'Format OOXML (.xlsx) rasmi serasi Microsoft Excel terkini.';
+    } else if (currentTool === 'excel2pdf') {
+      const orient = document.getElementById('opt-x2p-orient').value;
+      const sheetOpt = document.getElementById('opt-x2p-sheets').value;
+      outBlob = await convertExcelToPdf(selectedFiles[0], orient, sheetOpt);
+      outName = `${baseName}.pdf`;
+      extraNote = 'Hamparan Excel berjaya ditukar kepada PDF A4.';
+    } else if (currentTool === 'scanpdf') {
       const filter = document.getElementById('opt-scan-filter').value;
       outBlob = await scanImagesToPdf(selectedFiles, filter);
       outName = `Imbasan_${Date.now()}.pdf`;
@@ -1099,12 +1253,6 @@ async function runConversion() {
       outBlob = await watermarkPdfDocument(selectedFiles[0]);
       outName = `${baseName}_capair.pdf`;
       extraNote = 'Cap air keselamatan berjaya ditambah pada semua halaman.';
-    } else if (currentTool === 'pdf2word') {
-      outBlob = await convertPdfToWord(selectedFiles[0]);
-      outName = `${baseName}.docx`;
-    } else if (currentTool === 'word2pdf') {
-      outBlob = await convertWordToPdf(selectedFiles[0]);
-      outName = `${baseName}.pdf`;
     } else if (currentTool === 'pdf2img') {
       const fmt = document.getElementById('opt-img-fmt').value;
       const scale = parseFloat(document.getElementById('opt-img-scale').value);
@@ -1151,6 +1299,450 @@ async function runConversion() {
   }
 }
 
+// ===== PDF → WORD (OOXML MICROSOFT WORD TERKINI) =====
+async function extractStructuredPdfLines(page) {
+  try { await page.getOperatorList(); } catch (_) {}
+  const vp = page.getViewport({ scale: 1 });
+  const content = await page.getTextContent();
+  const styles = content.styles || {};
+
+  const items = [];
+  for (const it of content.items) {
+    if (!it.str) continue;
+    const text = it.str;
+    if (!text.trim()) continue;
+    const fontSize = Math.max(7, Math.min(48, Math.hypot(it.transform[0], it.transform[1]) || it.height || 11));
+    let realFontName = it.fontName || '';
+    try {
+      const fObj = page.commonObjs?.get(it.fontName);
+      if (fObj?.name) realFontName = fObj.name;
+    } catch (_) {}
+    const family = styles[it.fontName]?.fontFamily || '';
+    const fontInfo = `${realFontName} ${family}`;
+    const bold = /bold|black|heavy|demi|semibold|medi/i.test(fontInfo);
+    const italics = /italic|oblique|slant/i.test(fontInfo);
+
+    items.push({
+      text,
+      x: it.transform[4],
+      y: it.transform[5],
+      width: it.width || (text.length * fontSize * 0.48),
+      fontSize,
+      bold,
+      italics
+    });
+  }
+
+  // Susun dari atas ke bawah
+  items.sort((a, b) => b.y - a.y || a.x - b.x);
+
+  const lines = [];
+  for (const it of items) {
+    const tol = Math.max(3, it.fontSize * 0.42);
+    let line = lines.find(l => Math.abs(l.y - it.y) <= tol);
+    if (!line) {
+      line = { y: it.y, items: [] };
+      lines.push(line);
+    }
+    line.items.push(it);
+  }
+
+  lines.sort((a, b) => b.y - a.y);
+
+  return {
+    pageWidth: vp.width,
+    pageHeight: vp.height,
+    lines: lines.map(l => {
+      l.items.sort((a, b) => a.x - b.x);
+      const cols = [];
+      let curCol = { x: l.items[0].x, endX: l.items[0].x + l.items[0].width, runs: [l.items[0]] };
+      for (let i = 1; i < l.items.length; i++) {
+        const prev = l.items[i - 1];
+        const curr = l.items[i];
+        const gap = curr.x - (prev.x + prev.width);
+        const colThreshold = Math.max(22, curr.fontSize * 2.3);
+        if (gap >= colThreshold) {
+          cols.push(curCol);
+          curCol = { x: curr.x, endX: curr.x + curr.width, runs: [curr] };
+        } else {
+          curCol.runs.push({ ...curr, needSpace: gap > Math.max(1.5, curr.fontSize * 0.16) });
+          curCol.endX = Math.max(curCol.endX, curr.x + curr.width);
+        }
+      }
+      cols.push(curCol);
+
+      const minX = l.items[0].x;
+      const maxX = Math.max(...l.items.map(i => i.x + i.width));
+      const maxSize = Math.max(...l.items.map(i => i.fontSize));
+      const plain = cols.map(c => c.runs.map((r, idx) => (idx > 0 && r.needSpace ? ' ' : '') + r.text).join('')).join('   ');
+
+      let align = AlignmentType.LEFT;
+      const leftM = minX;
+      const rightM = vp.width - maxX;
+      if (cols.length === 1) {
+        if (Math.abs(leftM - rightM) < 32 && leftM > 68 && rightM > 68) align = AlignmentType.CENTER;
+        else if (leftM > vp.width * 0.46 && rightM < 105) align = AlignmentType.RIGHT;
+      }
+
+      return { y: l.y, minX, maxX, maxSize, cols, plain, align };
+    })
+  };
+}
+
+function buildTextRuns(runs) {
+  return runs.map((r, idx) => new TextRun({
+    text: (idx > 0 && r.needSpace ? ' ' : '') + r.text,
+    bold: r.bold,
+    italics: r.italics,
+    size: Math.round(r.fontSize * 2),
+    font: 'Calibri'
+  }));
+}
+
+async function convertPdfToWord(file, mode = 'smart') {
+  const data = new Uint8Array(await file.arrayBuffer());
+  const pdf = await pdfjsLib.getDocument({ data }).promise;
+  const sections = [];
+
+  if (mode === 'exact') {
+    for (let p = 1; p <= pdf.numPages; p++) {
+      setProgress(`Menyalin susun atur tepat halaman ${p}/${pdf.numPages}...`);
+      const page = await pdf.getPage(p);
+      const origVp = page.getViewport({ scale: 1 });
+      const vp = page.getViewport({ scale: 2.0 });
+      const canvas = document.createElement('canvas');
+      canvas.width = vp.width;
+      canvas.height = vp.height;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      await page.render({ canvasContext: ctx, viewport: vp }).promise;
+
+      const jpgBytes = await dataUrlToBytes(canvas.toDataURL('image/jpeg', 0.92));
+      const pxW = Math.round(origVp.width * (96 / 72));
+      const pxH = Math.round(origVp.height * (96 / 72));
+
+      sections.push({
+        properties: {
+          page: {
+            size: { width: Math.round(origVp.width * 20), height: Math.round(origVp.height * 20) },
+            margin: { top: 0, right: 0, bottom: 0, left: 0 }
+          }
+        },
+        children: [
+          new Paragraph({
+            spacing: { before: 0, after: 0 },
+            children: [new ImageRun({ data: jpgBytes, transformation: { width: pxW, height: pxH } })]
+          })
+        ]
+      });
+    }
+  } else {
+    const THIN = { style: BorderStyle.SINGLE, size: 4, color: 'CBD5E1' };
+    const NONE = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
+
+    for (let p = 1; p <= pdf.numPages; p++) {
+      setProgress(`Menganalisis gaya & jadual halaman ${p}/${pdf.numPages}...`);
+      const page = await pdf.getPage(p);
+      const info = await extractStructuredPdfLines(page);
+      const children = [];
+
+      let i = 0;
+      while (i < info.lines.length) {
+        const line = info.lines[i];
+
+        // Kesan jadual (>=2 baris berturut-turut dengan >=2 kolum)
+        if (line.cols.length >= 2) {
+          const tableLines = [line];
+          let j = i + 1;
+          while (j < info.lines.length && info.lines[j].cols.length >= 2 && (info.lines[j - 1].y - info.lines[j].y) < 42) {
+            tableLines.push(info.lines[j]);
+            j++;
+          }
+
+          const isRealTable = tableLines.length >= 2;
+          const maxCols = Math.max(...tableLines.map(tl => tl.cols.length));
+          const cellBorder = isRealTable ? { top: THIN, bottom: THIN, left: THIN, right: THIN } : { top: NONE, bottom: NONE, left: NONE, right: NONE };
+
+          const rows = tableLines.map(tl => {
+            const cells = [];
+            for (let c = 0; c < maxCols; c++) {
+              const col = tl.cols[c];
+              const isLastRight = !isRealTable && maxCols === 2 && c === 1;
+              cells.push(new TableCell({
+                width: { size: Math.floor(100 / maxCols), type: WidthType.PERCENTAGE },
+                borders: cellBorder,
+                margins: { top: 60, bottom: 60, left: 90, right: 90 },
+                children: [new Paragraph({
+                  alignment: isLastRight ? AlignmentType.RIGHT : AlignmentType.LEFT,
+                  spacing: { after: 40 },
+                  children: col ? buildTextRuns(col.runs) : [new TextRun('')]
+                })]
+              }));
+            }
+            return new TableRow({ children: cells });
+          });
+
+          children.push(new Table({
+            width: { size: 100, type: WidthType.PERCENTAGE },
+            rows
+          }));
+          children.push(new Paragraph({ spacing: { after: 80 }, children: [] }));
+          i = j;
+          continue;
+        }
+
+        // Baris biasa / perenggan
+        const prevY = i > 0 ? info.lines[i - 1].y : line.y;
+        const gapAbove = i > 0 ? Math.max(0, prevY - line.y - line.maxSize) : 0;
+        const isHeading = line.maxSize >= 13.5 || (line.cols[0].runs.every(r => r.bold) && line.plain.length < 90);
+
+        children.push(new Paragraph({
+          alignment: line.align,
+          spacing: {
+            before: gapAbove > 14 ? 140 : 0,
+            after: isHeading ? 120 : 80,
+            line: 276
+          },
+          children: buildTextRuns(line.cols[0].runs)
+        }));
+        i++;
+      }
+
+      if (!children.length) {
+        children.push(new Paragraph({
+          children: [new TextRun({ text: 'Tiada teks ditemui (gunakan Mod Kekal Susun Atur 100% untuk PDF imbasan).', font: 'Calibri', size: 22 })]
+        }));
+      }
+
+      sections.push({
+        properties: {
+          page: {
+            size: { width: Math.round(info.pageWidth * 20), height: Math.round(info.pageHeight * 20) },
+            margin: { top: 1080, right: 1080, bottom: 1080, left: 1080 }
+          }
+        },
+        children
+      });
+    }
+  }
+
+  const doc = new Document({
+    creator: 'DocuPro Offline',
+    title: file.name.replace(/\.[^.]+$/, ''),
+    styles: {
+      default: {
+        document: {
+          run: { font: 'Calibri', size: 22, color: '111827' }
+        }
+      }
+    },
+    sections
+  });
+
+  return await Packer.toBlob(doc);
+}
+
+// ===== WORD (.docx) → PDF (SUSUN ATUR HALAMAN MS WORD SEBENAR) =====
+async function convertWordToPdf(file) {
+  setProgress('Membaca susun atur Microsoft Word...');
+  const arrayBuffer = await file.arrayBuffer();
+  const pdfDoc = await PDFDocument.create();
+  pdfDoc.setTitle(file.name.replace(/\.[^.]+$/, ''));
+  pdfDoc.setCreator('DocuPro Offline');
+  pdfDoc.setProducer('DocuPro MS Office PDF Engine');
+  pdfDoc.setCreationDate(new Date());
+
+  if (renderDocxAsync) {
+    const host = document.createElement('div');
+    host.style.cssText = 'position:fixed;left:-14000px;top:0;width:1200px;background:#ffffff;pointer-events:none;z-index:-1;';
+    document.body.appendChild(host);
+    try {
+      await renderDocxAsync(arrayBuffer.slice(0), host, host, {
+        className: 'docx',
+        inWrapper: true,
+        ignoreWidth: false,
+        ignoreHeight: false,
+        breakPages: true,
+        useBase64URL: true
+      });
+      await new Promise(r => setTimeout(r, 180));
+      const sections = Array.from(host.querySelectorAll('section.docx'));
+      if (sections.length > 0) {
+        for (let i = 0; i < sections.length; i++) {
+          setProgress(`Menjana halaman PDF ${i + 1}/${sections.length} (Susun atur Word)...`);
+          const sec = sections[i];
+          const rect = sec.getBoundingClientRect();
+          const ptW = Math.max(200, (rect.width || 794) * 0.75);
+          const ptH = Math.max(200, (rect.height || 1123) * 0.75);
+
+          const canvas = await html2canvas(sec, {
+            scale: 2.2,
+            backgroundColor: '#ffffff',
+            useCORS: true,
+            logging: false
+          });
+          const jpgBytes = await dataUrlToBytes(canvas.toDataURL('image/jpeg', 0.94));
+          const img = await pdfDoc.embedJpg(jpgBytes);
+          const page = pdfDoc.addPage([ptW, ptH]);
+          page.drawImage(img, { x: 0, y: 0, width: ptW, height: ptH });
+        }
+        return new Blob([await pdfDoc.save()], { type: 'application/pdf' });
+      }
+    } catch (e) {
+      console.warn('docx-preview to PDF fallback:', e);
+    } finally {
+      host.remove();
+    }
+  }
+
+  // Fallback jika fail .docx tidak standard
+  const result = await mammoth.convertToHtml({ arrayBuffer: arrayBuffer.slice(0) });
+  const container = document.createElement('div');
+  container.style.cssText = 'position:fixed;left:-10000px;top:0;width:794px;padding:48px;background:#fff;color:#111;font-family:Calibri,Arial,sans-serif;font-size:14px;line-height:1.6;box-sizing:border-box;';
+  container.innerHTML = `<style>table{border-collapse:collapse;width:100%;margin:12px 0;}td,th{border:1px solid #94a3b8;padding:6px 8px;text-align:left;}img{max-width:100%;height:auto;}</style>${sanitizeHtml(result.value)}`;
+  document.body.appendChild(container);
+  try {
+    const canvas = await html2canvas(container, { scale: 2, backgroundColor: '#ffffff', useCORS: true });
+    const pageW = 595.28;
+    const pageH = 841.89;
+    const sliceH = Math.floor(canvas.width * (pageH / pageW));
+    const totalPages = Math.max(1, Math.ceil(canvas.height / sliceH));
+
+    for (let i = 0; i < totalPages; i++) {
+      setProgress(`Menjana halaman PDF ${i + 1}/${totalPages}...`);
+      const curH = Math.min(sliceH, canvas.height - i * sliceH);
+      const sc = document.createElement('canvas');
+      sc.width = canvas.width;
+      sc.height = sliceH;
+      const ctx = sc.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, sc.width, sc.height);
+      ctx.drawImage(canvas, 0, i * sliceH, canvas.width, curH, 0, 0, canvas.width, curH);
+      const img = await pdfDoc.embedJpg(await dataUrlToBytes(sc.toDataURL('image/jpeg', 0.93)));
+      const page = pdfDoc.addPage([pageW, pageH]);
+      page.drawImage(img, { x: 0, y: 0, width: pageW, height: pageH });
+    }
+    return new Blob([await pdfDoc.save()], { type: 'application/pdf' });
+  } finally {
+    container.remove();
+  }
+}
+
+// ===== PDF → EXCEL (.xlsx OOXML MICROSOFT EXCEL TERKINI) =====
+async function convertPdfToExcel(file, mode = 'perpage') {
+  const data = new Uint8Array(await file.arrayBuffer());
+  const pdf = await pdfjsLib.getDocument({ data }).promise;
+  const wb = XLSX.utils.book_new();
+  const combinedRows = [];
+
+  for (let p = 1; p <= pdf.numPages; p++) {
+    setProgress(`Mengekstrak jadual halaman ${p}/${pdf.numPages}...`);
+    const page = await pdf.getPage(p);
+    const info = await extractStructuredPdfLines(page);
+
+    const pageRows = info.lines.map(l =>
+      l.cols.map(c => {
+        const val = c.runs.map((r, idx) => (idx > 0 && r.needSpace ? ' ' : '') + r.text).join('').trim();
+        const cleanedNum = val.replace(/,/g, '');
+        if (/^-?\d+(\.\d+)?$/.test(cleanedNum) && val.length <= 15) return Number(cleanedNum);
+        return val;
+      })
+    );
+
+    if (mode === 'single') {
+      if (p > 1) combinedRows.push([]);
+      combinedRows.push([`--- Halaman ${p} ---`]);
+      combinedRows.push(...pageRows);
+    } else {
+      const ws = XLSX.utils.aoa_to_sheet(pageRows.length ? pageRows : [['(Tiada data teks ditemui)']]);
+      ws['!cols'] = computeAutoCols(pageRows);
+      XLSX.utils.book_append_sheet(wb, ws, `Halaman_${p}`);
+    }
+  }
+
+  if (mode === 'single') {
+    const ws = XLSX.utils.aoa_to_sheet(combinedRows.length ? combinedRows : [['(Tiada data teks ditemui)']]);
+    ws['!cols'] = computeAutoCols(combinedRows);
+    XLSX.utils.book_append_sheet(wb, ws, 'Data_PDF');
+  }
+
+  const xlsxArr = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+  return new Blob([xlsxArr], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
+
+function computeAutoCols(rows) {
+  const widths = [];
+  rows.forEach(r => {
+    r.forEach((cell, idx) => {
+      const len = String(cell ?? '').length;
+      widths[idx] = Math.min(48, Math.max(widths[idx] || 10, len + 3));
+    });
+  });
+  return widths.map(wch => ({ wch }));
+}
+
+// ===== EXCEL (.xlsx / .csv) → PDF =====
+async function convertExcelToPdf(file, orient = 'landscape', sheetOpt = 'all') {
+  setProgress('Membaca fail Excel...');
+  const ab = await file.arrayBuffer();
+  const wb = XLSX.read(ab, { type: 'array' });
+  const targetNames = sheetOpt === 'first' ? [wb.SheetNames[0]] : wb.SheetNames;
+
+  const isLand = orient === 'landscape';
+  const pageW = isLand ? 841.89 : 595.28;
+  const pageH = isLand ? 595.28 : 841.89;
+  const htmlW = isLand ? 1122 : 794;
+
+  const pdfDoc = await PDFDocument.create();
+  pdfDoc.setTitle(file.name.replace(/\.[^.]+$/, ''));
+  pdfDoc.setCreator('DocuPro Offline');
+  pdfDoc.setCreationDate(new Date());
+
+  for (let s = 0; s < targetNames.length; s++) {
+    const name = targetNames[s];
+    setProgress(`Menjana PDF lembaran "${name}" (${s + 1}/${targetNames.length})...`);
+    const htmlTable = XLSX.utils.sheet_to_html(wb.Sheets[name]);
+
+    const box = document.createElement('div');
+    box.style.cssText = `position:fixed;left:-14000px;top:0;width:${htmlW}px;padding:28px;background:#fff;color:#111;font-family:Calibri,Arial,sans-serif;font-size:12px;box-sizing:border-box;`;
+    box.innerHTML = `<style>
+      h2{margin:0 0 12px;font-size:16px;color:#0f172a;border-bottom:2px solid #16a34a;padding-bottom:6px;}
+      table{border-collapse:collapse;width:100%;table-layout:auto;}
+      td,th{border:1px solid #cbd5e1;padding:5px 7px;text-align:left;word-break:break-word;}
+      tr:first-child td, th{background:#dcfce7;font-weight:700;color:#14532d;}
+      tr:nth-child(even) td{background:#f8fafc;}
+    </style><h2>${escapeHtml(name)}</h2>${sanitizeHtml(htmlTable)}`;
+    document.body.appendChild(box);
+
+    try {
+      const canvas = await html2canvas(box, { scale: 1.8, backgroundColor: '#ffffff' });
+      const sliceH = Math.floor(canvas.width * (pageH / pageW));
+      const totalSlices = Math.max(1, Math.ceil(canvas.height / sliceH));
+
+      for (let i = 0; i < totalSlices; i++) {
+        const curH = Math.min(sliceH, canvas.height - i * sliceH);
+        const sc = document.createElement('canvas');
+        sc.width = canvas.width;
+        sc.height = sliceH;
+        const ctx = sc.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, sc.width, sc.height);
+        ctx.drawImage(canvas, 0, i * sliceH, canvas.width, curH, 0, 0, canvas.width, curH);
+
+        const img = await pdfDoc.embedJpg(await dataUrlToBytes(sc.toDataURL('image/jpeg', 0.92)));
+        const page = pdfDoc.addPage([pageW, pageH]);
+        page.drawImage(img, { x: 0, y: 0, width: pageW, height: pageH });
+      }
+    } finally {
+      box.remove();
+    }
+  }
+
+  return new Blob([await pdfDoc.save()], { type: 'application/pdf' });
+}
+
+// ===== SCAN, SIGN, WATERMARK & ALAT PDF LAIN =====
 async function scanImagesToPdf(files, filter) {
   const pdfDoc = await PDFDocument.create();
   const pageW = 595.28;
@@ -1162,19 +1754,12 @@ async function scanImagesToPdf(files, filter) {
     const jpgBytes = await processScannedImage(files[i], filter);
     const img = await pdfDoc.embedJpg(jpgBytes);
     const page = pdfDoc.addPage([pageW, pageH]);
-
     const maxW = pageW - margin * 2;
     const maxH = pageH - margin * 2;
     const ratio = Math.min(maxW / img.width, maxH / img.height);
     const drawW = img.width * ratio;
     const drawH = img.height * ratio;
-
-    page.drawImage(img, {
-      x: (pageW - drawW) / 2,
-      y: (pageH - drawH) / 2,
-      width: drawW,
-      height: drawH
-    });
+    page.drawImage(img, { x: (pageW - drawW) / 2, y: (pageH - drawH) / 2, width: drawW, height: drawH });
   }
   return new Blob([await pdfDoc.save()], { type: 'application/pdf' });
 }
@@ -1188,12 +1773,10 @@ async function processScannedImage(file, filter) {
       i.onerror = reject;
       i.src = url;
     });
-
     const maxSide = 1650;
     const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
     const w = Math.max(1, Math.round(img.naturalWidth * scale));
     const h = Math.max(1, Math.round(img.naturalHeight * scale));
-
     const canvas = document.createElement('canvas');
     canvas.width = w;
     canvas.height = h;
@@ -1223,7 +1806,6 @@ async function processScannedImage(file, filter) {
       }
       ctx.putImageData(imgData, 0, 0);
     }
-
     return await dataUrlToBytes(canvas.toDataURL('image/jpeg', 0.88));
   } finally {
     URL.revokeObjectURL(url);
@@ -1259,7 +1841,6 @@ async function signPdfDocument(file) {
 
   const pngBytes = await dataUrlToBytes(outCanvas.toDataURL('image/png'));
   const sigImg = await pdfDoc.embedPng(pngBytes);
-
   const page = pages[pageIdx];
   const { width, height } = page.getSize();
   const sizeMap = { small: 0.22, med: 0.30, large: 0.40 };
@@ -1288,13 +1869,8 @@ async function watermarkPdfDocument(file) {
   const colorKey = document.getElementById('opt-wm-color').value;
   const addPageNums = document.getElementById('opt-wm-pagenum').checked;
 
-  const colorMap = {
-    red: rgb(0.82, 0.12, 0.16),
-    gray: rgb(0.35, 0.38, 0.44),
-    blue: rgb(0.11, 0.34, 0.78)
-  };
+  const colorMap = { red: rgb(0.82, 0.12, 0.16), gray: rgb(0.35, 0.38, 0.44), blue: rgb(0.11, 0.34, 0.78) };
   const wmColor = colorMap[colorKey] || colorMap.red;
-
   const pages = pdfDoc.getPages();
   const total = pages.length;
 
@@ -1316,107 +1892,9 @@ async function watermarkPdfDocument(file) {
     if (addPageNums) {
       const numLabel = `${i + 1} / ${total}`;
       const nw = font.widthOfTextAtSize(numLabel, 10);
-      page.drawText(numLabel, {
-        x: (width - nw) / 2,
-        y: 16,
-        size: 10,
-        font,
-        color: rgb(0.35, 0.35, 0.35),
-        opacity: 0.85
-      });
+      page.drawText(numLabel, { x: (width - nw) / 2, y: 16, size: 10, font, color: rgb(0.35, 0.35, 0.35), opacity: 0.85 });
     }
   });
-
-  return new Blob([await pdfDoc.save()], { type: 'application/pdf' });
-}
-
-async function convertPdfToWord(file) {
-  const data = new Uint8Array(await file.arrayBuffer());
-  const pdf = await pdfjsLib.getDocument({ data }).promise;
-  const children = [];
-
-  for (let p = 1; p <= pdf.numPages; p++) {
-    setProgress(`Mengekstrak halaman ${p} daripada ${pdf.numPages}...`);
-    const page = await pdf.getPage(p);
-    const content = await page.getTextContent();
-    const lines = new Map();
-
-    for (const item of content.items) {
-      if (!item.str) continue;
-      const y = Math.round(item.transform[5] / 4) * 4;
-      if (!lines.has(y)) lines.set(y, []);
-      lines.get(y).push({ x: item.transform[4], text: item.str });
-    }
-
-    const sortedY = [...lines.keys()].sort((a, b) => b - a);
-    for (const y of sortedY) {
-      const text = lines.get(y)
-        .sort((a, b) => a.x - b.x)
-        .map(i => i.text)
-        .join(' ')
-        .replace(/\s+/g, ' ')
-        .trim();
-      if (text) {
-        children.push(new Paragraph({
-          spacing: { after: 120 },
-          children: [new TextRun({ text, size: 22 })]
-        }));
-      }
-    }
-    if (p < pdf.numPages) children.push(new Paragraph({ children: [new PageBreak()] }));
-  }
-
-  if (!children.length) {
-    children.push(new Paragraph({ children: [new TextRun('Tiada teks boleh diekstrak (PDF mungkin berbentuk gambar imbasan).')] }));
-  }
-
-  const doc = new Document({ sections: [{ children }] });
-  return await Packer.toBlob(doc);
-}
-
-async function convertWordToPdf(file) {
-  setProgress('Membaca dokumen Word...');
-  const arrayBuffer = await file.arrayBuffer();
-  const result = await mammoth.convertToHtml({ arrayBuffer });
-
-  setProgress('Menyusun halaman PDF...');
-  const container = document.createElement('div');
-  container.style.cssText = 'position:fixed;left:-10000px;top:0;width:794px;padding:48px;background:#fff;color:#111;font-family:Arial,sans-serif;font-size:14px;line-height:1.6;box-sizing:border-box;';
-  container.innerHTML = `<style>
-    table{border-collapse:collapse;width:100%;margin:12px 0;}
-    td,th{border:1px solid #94a3b8;padding:6px 8px;text-align:left;}
-    h1,h2,h3{margin:14px 0 6px;color:#000;}
-    p{margin:0 0 8px;}
-    img{max-width:100%;height:auto;}
-  </style>${sanitizeHtml(result.value)}`;
-  document.body.appendChild(container);
-
-  const canvas = await html2canvas(container, { scale: 1.8, backgroundColor: '#ffffff', useCORS: true });
-  document.body.removeChild(container);
-
-  const pdfDoc = await PDFDocument.create();
-  const pageW = 595.28;
-  const pageH = 841.89;
-  const sliceH = Math.floor(canvas.width * (pageH / pageW));
-  const totalPages = Math.max(1, Math.ceil(canvas.height / sliceH));
-
-  for (let i = 0; i < totalPages; i++) {
-    setProgress(`Menjana halaman PDF ${i + 1}/${totalPages}...`);
-    const curH = Math.min(sliceH, canvas.height - i * sliceH);
-    const sliceCanvas = document.createElement('canvas');
-    sliceCanvas.width = canvas.width;
-    sliceCanvas.height = sliceH;
-    const ctx = sliceCanvas.getContext('2d');
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, sliceCanvas.width, sliceCanvas.height);
-    ctx.drawImage(canvas, 0, i * sliceH, canvas.width, curH, 0, 0, canvas.width, curH);
-
-    const jpgBytes = await dataUrlToBytes(sliceCanvas.toDataURL('image/jpeg', 0.92));
-    const img = await pdfDoc.embedJpg(jpgBytes);
-    const page = pdfDoc.addPage([pageW, pageH]);
-    page.drawImage(img, { x: 0, y: 0, width: pageW, height: pageH });
-  }
-
   return new Blob([await pdfDoc.save()], { type: 'application/pdf' });
 }
 
@@ -1438,10 +1916,8 @@ async function convertPdfToImages(file, fmt, scale) {
     const blob = await renderPdfPageToBlob(pdf, p, scale, mime, 0.9);
     zip.file(`halaman_${String(p).padStart(3, '0')}.${ext}`, blob);
   }
-
   setProgress('Membungkus semua imej ke fail ZIP...');
-  const zipBlob = await zip.generateAsync({ type: 'blob' });
-  return { blob: zipBlob, ext: 'zip', note: `${pdf.numPages} gambar dibungkus dalam 1 fail ZIP.` };
+  return { blob: await zip.generateAsync({ type: 'blob' }), ext: 'zip', note: `${pdf.numPages} gambar dibungkus dalam 1 fail ZIP.` };
 }
 
 async function convertImagesToPdf(files) {
@@ -1455,19 +1931,12 @@ async function convertImagesToPdf(files) {
     const jpgBytes = await imageFileToJpegBytes(files[i]);
     const img = await pdfDoc.embedJpg(jpgBytes);
     const page = pdfDoc.addPage([pageW, pageH]);
-
     const maxW = pageW - margin * 2;
     const maxH = pageH - margin * 2;
     const ratio = Math.min(maxW / img.width, maxH / img.height);
     const drawW = img.width * ratio;
     const drawH = img.height * ratio;
-
-    page.drawImage(img, {
-      x: (pageW - drawW) / 2,
-      y: (pageH - drawH) / 2,
-      width: drawW,
-      height: drawH
-    });
+    page.drawImage(img, { x: (pageW - drawW) / 2, y: (pageH - drawH) / 2, width: drawW, height: drawH });
   }
   return new Blob([await pdfDoc.save()], { type: 'application/pdf' });
 }
@@ -1488,7 +1957,6 @@ async function splitPdf(file, rangeStr) {
   const total = src.getPageCount();
   const indices = parsePageRanges(rangeStr || `1-${total}`, total);
   if (!indices.length) throw new Error('Julat halaman tidak sah. Contoh: 1-3, 5');
-
   setProgress(`Mengekstrak ${indices.length} muka surat...`);
   const out = await PDFDocument.create();
   const copied = await out.copyPages(src, indices);
@@ -1497,12 +1965,7 @@ async function splitPdf(file, rangeStr) {
 }
 
 async function compressPdf(file, level) {
-  const cfg = {
-    low: { scale: 1.5, quality: 0.78 },
-    med: { scale: 1.2, quality: 0.62 },
-    high: { scale: 0.95, quality: 0.45 }
-  }[level] || { scale: 1.2, quality: 0.62 };
-
+  const cfg = { low: { scale: 1.5, quality: 0.78 }, med: { scale: 1.2, quality: 0.62 }, high: { scale: 0.95, quality: 0.45 } }[level] || { scale: 1.2, quality: 0.62 };
   const data = new Uint8Array(await file.arrayBuffer());
   const pdf = await pdfjsLib.getDocument({ data }).promise;
   const outDoc = await PDFDocument.create();
@@ -1599,34 +2062,20 @@ async function saveOutputFile(blob, fileName) {
   let savedPath = `DocuPro/${fileName}`;
   let savedDir = 'DOCUMENTS';
   try {
-    const res = await Filesystem.writeFile({
-      path: savedPath,
-      data: base64,
-      directory: Directory.Documents,
-      recursive: true
-    });
+    const res = await Filesystem.writeFile({ path: savedPath, data: base64, directory: Directory.Documents, recursive: true });
     lastSavedUri = res.uri;
   } catch {
     savedPath = fileName;
     savedDir = 'CACHE';
-    const res = await Filesystem.writeFile({
-      path: savedPath,
-      data: base64,
-      directory: Directory.Cache
-    });
+    const res = await Filesystem.writeFile({ path: savedPath, data: base64, directory: Directory.Cache });
     lastSavedUri = res.uri;
   }
-
   saveToHistory({ name: fileName, size: blob.size, date: nowStr, path: savedPath, dir: savedDir, uri: lastSavedUri });
 }
 
 async function handleShareOrDownload() {
   if (Capacitor.isNativePlatform() && lastSavedUri) {
-    await Share.share({
-      title: lastFileName,
-      text: `Fail siap daripada DocuPro Offline: ${lastFileName}`,
-      url: lastSavedUri
-    });
+    await Share.share({ title: lastFileName, text: `Fail siap daripada DocuPro Offline: ${lastFileName}`, url: lastSavedUri });
   } else if (lastBlobUrl) {
     const a = document.createElement('a');
     a.href = lastBlobUrl;
