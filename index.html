@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>DocuPro Offline</title>
+</head>
+<body>
+  <header class="app-header">
+    <div>
+      <h1>DocuPro <span>Offline</span></h1>
+      <p>Penukar Dokumen Pantas • Tanpa Watermark</p>
+    </div>
+    <span class="badge">100% OFFLINE</span>
+  </header>
+
+  <main id="app">
+    <section id="home-view" class="grid">
+      <button class="tool-card" data-tool="pdf2word">
+        <div class="icon bg-blue">W</div>
+        <h3>PDF → Word</h3>
+        <p>Tukar PDF kepada fail .docx</p>
+      </button>
+      <button class="tool-card" data-tool="word2pdf">
+        <div class="icon bg-red">P</div>
+        <h3>Word → PDF</h3>
+        <p>Tukar fail .docx kepada PDF</p>
+      </button>
+      <button class="tool-card" data-tool="pdf2img">
+        <div class="icon bg-purple">🖼</div>
+        <h3>PDF → Imej</h3>
+        <p>Simpan halaman sebagai JPG/PNG</p>
+      </button>
+      <button class="tool-card" data-tool="img2pdf">
+        <div class="icon bg-green">📄</div>
+        <h3>Imej → PDF</h3>
+        <p>Gabung banyak gambar ke PDF</p>
+      </button>
+      <button class="tool-card" data-tool="merge">
+        <div class="icon bg-amber">➕</div>
+        <h3>Gabung PDF</h3>
+        <p>Satukan beberapa fail PDF</p>
+      </button>
+      <button class="tool-card" data-tool="split">
+        <div class="icon bg-cyan">✂</div>
+        <h3>Pecah PDF</h3>
+        <p>Ekstrak muka surat pilihan</p>
+      </button>
+      <button class="tool-card wide" data-tool="compress">
+        <div class="icon bg-rose">⚡</div>
+        <div>
+          <h3>Kecilkan Saiz PDF (Compress)</h3>
+          <p>Kurangkan saiz fail untuk e-mel atau borang rasmi</p>
+        </div>
+      </button>
+    </section>
+
+    <section id="workspace" class="workspace hidden">
+      <button id="back-btn" class="back-btn">← Kembali ke Menu</button>
+      <div class="panel">
+        <h2 id="tool-title">Alat</h2>
+        <p id="tool-desc" class="muted"></p>
+
+        <label class="dropzone" for="file-input">
+          <input id="file-input" type="file" hidden />
+          <div class="drop-text">📁 Ketik untuk Pilih Fail</div>
+          <small id="file-hint" class="muted"></small>
+        </label>
+
+        <div id="file-list" class="file-list"></div>
+        <div id="tool-options" class="options"></div>
+
+        <button id="convert-btn" class="primary-btn" disabled>Mula Tukar</button>
+
+        <div id="progress-box" class="progress-box hidden">
+          <div class="spinner"></div>
+          <span id="progress-text">Memproses...</span>
+        </div>
+
+        <div id="result-box" class="result-box hidden">
+          <div class="result-info">
+            <strong id="result-title">Berjaya!</strong>
+            <p id="result-meta" class="muted"></p>
+          </div>
+          <button id="share-btn" class="success-btn">📤 Buka / Kongsi Fail</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
