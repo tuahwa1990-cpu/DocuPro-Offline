@@ -18,13 +18,21 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
 
       - name: Setup Java 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 17
+
+      - name: Read App Version
+        id: meta
+        run: |
+          VER=$(node -p "require('./package.json').version")
+          CODE=$(echo "$VER" | awk -F. '{printf "%d", $1*10000 + $2*100 + $3}')
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
 
       - name: Install dependencies & Build Web Assets
         run: |
@@ -35,6 +43,8 @@ jobs:
         run: |
           npx cap add android
           npx cap sync android
+          sed -i "s/versionCode .*/versionCode ${{ steps.meta.outputs.code }}/" android/app/build.gradle
+          sed -i "s/versionName .*/versionName \"${{ steps.meta.outputs.version }}\"/" android/app/build.gradle
 
       - name: Build Debug APK
         run: |
@@ -46,13 +56,18 @@ jobs:
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: DocuPro-Offline-APK
+          name: DocuPro-Offline-v${{ steps.meta.outputs.version }}
           path: DocuPro-Offline.apk
 
       - name: Publish to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0-latest
-          name: DocuPro Offline APK
+          tag_name: v${{ steps.meta.outputs.version }}
+          name: DocuPro Offline v${{ steps.meta.outputs.version }}
+          body: |
+            - Pembaca Dokumen Universal (PDF, Word, Excel/CSV, Teks & Imej)
+            - Mod Bacaan Cerah, Sepia & Gelap + Kawalan Zum
+            - Pratonton terus hasil penukaran dalam Reader
+            - Fungsi semakan kemaskini terus dari dalam aplikasi
           files: DocuPro-Offline.apk
           make_latest: true

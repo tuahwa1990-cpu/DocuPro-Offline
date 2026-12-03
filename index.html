@@ -9,13 +9,25 @@
   <header class="app-header">
     <div>
       <h1>DocuPro <span>Offline</span></h1>
-      <p>Penukar Dokumen Pantas • Tanpa Watermark</p>
+      <p>Pembaca & Penukar Dokumen • Tanpa Watermark</p>
     </div>
-    <span class="badge">100% OFFLINE</span>
+    <button id="update-btn" class="update-pill" title="Semak Kemaskini">
+      <span id="update-dot" class="dot hidden"></span>
+      🔄 <span id="ver-label">v1.1.0</span>
+    </button>
   </header>
 
   <main id="app">
+    <!-- MENU UTAMA -->
     <section id="home-view" class="grid">
+      <button class="tool-card wide featured" id="open-reader-card">
+        <div class="icon bg-indigo">📖</div>
+        <div>
+          <h3>Pembaca Dokumen (Reader)</h3>
+          <p>Buka PDF, Word (.docx), Excel (.xlsx/CSV), Teks & Imej</p>
+        </div>
+      </button>
+
       <button class="tool-card" data-tool="pdf2word">
         <div class="icon bg-blue">W</div>
         <h3>PDF → Word</h3>
@@ -55,6 +67,7 @@
       </button>
     </section>
 
+    <!-- RUANG KERJA PENUKAR -->
     <section id="workspace" class="workspace hidden">
       <button id="back-btn" class="back-btn">← Kembali ke Menu</button>
       <div class="panel">
@@ -82,11 +95,76 @@
             <strong id="result-title">Berjaya!</strong>
             <p id="result-meta" class="muted"></p>
           </div>
-          <button id="share-btn" class="success-btn">📤 Buka / Kongsi Fail</button>
+          <div class="result-actions">
+            <button id="preview-result-btn" class="secondary-btn hidden">👁️ Buka dalam Reader</button>
+            <button id="share-btn" class="success-btn">📤 Buka / Kongsi Fail</button>
+          </div>
         </div>
       </div>
     </section>
+
+    <!-- PEMBACA DOKUMEN (READER) -->
+    <section id="reader-view" class="workspace hidden">
+      <div class="reader-top">
+        <button id="reader-back-btn" class="back-btn">← Kembali</button>
+        <label class="pick-mini-btn" for="reader-file-input">
+          📂 Pilih Fail
+          <input id="reader-file-input" type="file" hidden accept=".pdf,.docx,.xlsx,.xls,.csv,.txt,.md,.json,.log,image/*" />
+        </label>
+      </div>
+
+      <div id="reader-empty" class="panel center-box">
+        <div class="big-emoji">📖</div>
+        <h2>Pembaca Dokumen Offline</h2>
+        <p class="muted">Sokongan penuh untuk PDF, Word (.docx), Excel (.xlsx / .csv), Teks, dan Imej.</p>
+        <label class="primary-btn mt-16 block-btn" for="reader-file-input">📁 Pilih Dokumen dari Telefon</label>
+      </div>
+
+      <div id="reader-container" class="hidden">
+        <div class="reader-bar">
+          <div id="reader-filename" class="reader-filename">dokumen.pdf</div>
+          <div class="reader-controls">
+            <button id="zoom-out-btn" class="ctrl-btn" title="Kecilkan">−</button>
+            <span id="zoom-label" class="zoom-label">100%</span>
+            <button id="zoom-in-btn" class="ctrl-btn" title="Besarkan">+</button>
+            <button id="theme-btn" class="ctrl-btn" title="Tukar Tema Bacaan">☀️ Cerah</button>
+          </div>
+        </div>
+
+        <!-- Bar Navigasi PDF -->
+        <div id="pdf-nav" class="pdf-nav hidden">
+          <button id="pdf-prev" class="ctrl-btn">◀</button>
+          <span class="pdf-page-stat">
+            Hal <input id="pdf-page-input" type="number" min="1" value="1" /> / <span id="pdf-page-total">1</span>
+          </span>
+          <button id="pdf-next" class="ctrl-btn">▶</button>
+        </div>
+
+        <!-- Tab Lembaran Excel -->
+        <div id="sheet-tabs" class="sheet-tabs hidden"></div>
+
+        <!-- Paparan Kandungan -->
+        <div id="reader-stage" class="reader-stage theme-light"></div>
+      </div>
+    </section>
   </main>
+
+  <!-- MODAL KEMASKINI -->
+  <div id="update-modal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Kemaskini DocuPro</h3>
+        <button id="close-update-btn" class="close-x">✕</button>
+      </div>
+      <p class="muted">Versi dipasang: <strong id="cur-ver-txt">v1.1.0</strong></p>
+      <div id="update-status" class="update-status">Menyemak GitHub Releases...</div>
+      <pre id="update-notes" class="update-notes hidden"></pre>
+      <div class="modal-actions">
+        <button id="download-apk-btn" class="success-btn hidden">⬇ Muat Turun APK Terbaru</button>
+        <button id="recheck-update-btn" class="secondary-btn">🔄 Semak Semula</button>
+      </div>
+    </div>
+  </div>
 
   <script type="module" src="/src/main.js"></script>
 </body>

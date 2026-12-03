@@ -6,12 +6,18 @@ import mammothPkg from 'mammoth/mammoth.browser.min.js';
 import html2canvas from 'html2canvas';
 import { Document, Packer, Paragraph, TextRun, PageBreak } from 'docx';
 import JSZip from 'jszip';
+import * as XLSX from 'xlsx';
 import { Capacitor } from '@capacitor/core';
 import { Filesystem, Directory } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
+import { Browser } from '@capacitor/browser';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
 const mammoth = mammothPkg?.convertToHtml ? mammothPkg : window.mammoth;
+
+// ===== KONFIGURASI VERSI & KEMASKINI =====
+const APP_VERSION = '1.1.0';
+const GITHUB_REPO = 'tuahwa1990-cpu/DocuPro-Offline';
 
 const TOOLS = {
   pdf2word: {
@@ -68,11 +74,31 @@ const TOOLS = {
 let currentTool = null;
 let selectedFiles = [];
 let lastSavedUri = null;
+let lastBlob = null;
 let lastBlobUrl = null;
 let lastFileName = null;
 
+// State Reader
+const readerState = {
+  type: null, // 'pdf' | 'html' | 'xlsx' | 'text' | 'image'
+  pdfDoc: null,
+  pdfPage: 1,
+  zoom: 1.0,
+  themeIdx: 0,
+  workbook: null,
+  imgUrl: null,
+  busy: false
+};
+const THEMES = [
+  { cls: 'theme-light', label: '☀️ Cerah' },
+  { cls: 'theme-sepia', label: '📜 Sepia' },
+  { cls: 'theme-dark',  label: '🌙 Gelap' }
+];
+
+// Elemen DOM
 const homeView = document.getElementById('home-view');
 const workspace = document.getElementById('workspace');
+const readerView = document.getElementById('reader-view');
 const toolTitle = document.getElementById('tool-title');
 const toolDesc = document.getElementById('tool-desc');
 const fileInput = document.getElementById('file-input');
@@ -85,17 +111,305 @@ const progressText = document.getElementById('progress-text');
 const resultBox = document.getElementById('result-box');
 const resultTitle = document.getElementById('result-title');
 const resultMeta = document.getElementById('result-meta');
+const previewResultBtn = document.getElementById('preview-result-btn');
 const shareBtn = document.getElementById('share-btn');
 
-document.querySelectorAll('.tool-card').forEach(btn => {
+// Elemen Reader
+const readerFileInput = document.getElementById('reader-file-input');
+const readerEmpty = document.getElementById('reader-empty');
+const readerContainer = document.getElementById('reader-container');
+const readerFilename = document.getElementById('reader-filename');
+const readerStage = document.getElementById('reader-stage');
+const zoomLabel = document.getElementById('zoom-label');
+const themeBtn = document.getElementById('theme-btn');
+const pdfNav = document.getElementById('pdf-nav');
+const pdfPageInput = document.getElementById('pdf-page-input');
+const pdfPageTotal = document.getElementById('pdf-page-total');
+const sheetTabs = document.getElementById('sheet-tabs');
+
+// Elemen Update
+const updateBtn = document.getElementById('update-btn');
+const updateDot = document.getElementById('update-dot');
+const updateModal = document.getElementById('update-modal');
+const updateStatus = document.getElementById('update-status');
+const updateNotes = document.getElementById('update-notes');
+const downloadApkBtn = document.getElementById('download-apk-btn');
+let latestApkUrl = null;
+
+document.getElementById('ver-label').textContent = `v${APP_VERSION}`;
+document.getElementById('cur-ver-txt').textContent = `v${APP_VERSION}`;
+
+// Navigasi Utama
+document.querySelectorAll('.tool-card[data-tool]').forEach(btn => {
   btn.addEventListener('click', () => openTool(btn.dataset.tool));
 });
+document.getElementById('open-reader-card').addEventListener('click', () => showView('reader'));
+document.getElementById('back-btn').addEventListener('click', () => showView('home'));
+document.getElementById('reader-back-btn').addEventListener('click', () => showView('home'));
 
-document.getElementById('back-btn').addEventListener('click', () => {
-  workspace.classList.add('hidden');
-  homeView.classList.remove('hidden');
+function showView(name) {
+  homeView.classList.toggle('hidden', name !== 'home');
+  workspace.classList.toggle('hidden', name !== 'workspace');
+  readerView.classList.toggle('hidden', name !== 'reader');
+}
+
+// ==========================================
+// 1. KEMASKINI DALAM APLIKASI (IN-APP UPDATE)
+// ==========================================
+updateBtn.addEventListener('click', () => {
+  updateModal.classList.remove('hidden');
+  checkForUpdates(false);
+});
+document.getElementById('close-update-btn').addEventListener('click', () => {
+  updateModal.classList.add('hidden');
+});
+document.getElementById('recheck-update-btn').addEventListener('click', () => checkForUpdates(false));
+downloadApkBtn.addEventListener('click', async () => {
+  if (!latestApkUrl) return;
+  if (Capacitor.isNativePlatform()) {
+    await Browser.open({ url: latestApkUrl });
+  } else {
+    window.open(latestApkUrl, '_blank');
+  }
 });
 
+async function checkForUpdates(silent = false) {
+  if (!silent) {
+    updateStatus.textContent = 'Menyemak versi terkini di GitHub...';
+    updateNotes.classList.add('hidden');
+    downloadApkBtn.classList.add('hidden');
+  }
+  if (!navigator.onLine) {
+    if (!silent) updateStatus.textContent = 'Tiada sambungan internet. Sambungkan data/Wi-Fi untuk menyemak kemaskini.';
+    return;
+  }
+
+  try {
+    const res = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/releases/latest`, {
+      headers: { Accept: 'application/vnd.github+json' }
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const rel = await res.json();
+
+    const remoteTag = (rel.tag_name || '').trim();
+    const remoteVer = remoteTag.replace(/^v/i, '').split('-')[0];
+    const apkAsset = (rel.assets || []).find(a => a.name.toLowerCase().endsWith('.apk'));
+    latestApkUrl = apkAsset ? apkAsset.browser_download_url : rel.html_url;
+
+    const hasUpdate = isNewerVersion(remoteVer, APP_VERSION);
+    if (hasUpdate) updateDot.classList.remove('hidden');
+    else updateDot.classList.add('hidden');
+
+    if (silent) return;
+
+    if (hasUpdate) {
+      updateStatus.innerHTML = `🚀 <strong>Versi baharu tersedia: ${remoteTag}</strong><br>Ketik butang di bawah untuk muat turun APK terbaru.`;
+      downloadApkBtn.classList.remove('hidden');
+      if (rel.body) {
+        updateNotes.textContent = rel.body;
+        updateNotes.classList.remove('hidden');
+      }
+    } else {
+      updateStatus.innerHTML = `✅ <strong>Aplikasi anda sudah versi terkini (${remoteTag || 'v' + APP_VERSION}).</strong>`;
+      if (apkAsset) {
+        downloadApkBtn.textContent = '⬇ Muat Turun Semula APK';
+        downloadApkBtn.classList.remove('hidden');
+      }
+    }
+  } catch (err) {
+    if (!silent) {
+      updateStatus.textContent = `Gagal menyemak kemaskini (${err.message}). Cuba sebentar lagi.`;
+    }
+  }
+}
+
+function isNewerVersion(remote, local) {
+  const r = remote.split('.').map(n => parseInt(n, 10) || 0);
+  const l = local.split('.').map(n => parseInt(n, 10) || 0);
+  const len = Math.max(r.length, l.length);
+  for (let i = 0; i < len; i++) {
+    if ((r[i] || 0) > (l[i] || 0)) return true;
+    if ((r[i] || 0) < (l[i] || 0)) return false;
+  }
+  return false;
+}
+
+// Semakan senyap selepas 2 saat buka app (jika online)
+setTimeout(() => checkForUpdates(true), 2000);
+
+// ==========================================
+// 2. PEMBACA DOKUMEN UNIVERSAL (READER)
+// ==========================================
+readerFileInput.addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  readerFileInput.value = '';
+  await openFileInReader(file, file.name);
+});
+
+document.getElementById('zoom-in-btn').addEventListener('click', () => changeZoom(0.2));
+document.getElementById('zoom-out-btn').addEventListener('click', () => changeZoom(-0.2));
+themeBtn.addEventListener('click', () => {
+  readerState.themeIdx = (readerState.themeIdx + 1) % THEMES.length;
+  applyReaderTheme();
+});
+
+document.getElementById('pdf-prev').addEventListener('click', () => goPdfPage(readerState.pdfPage - 1));
+document.getElementById('pdf-next').addEventListener('click', () => goPdfPage(readerState.pdfPage + 1));
+pdfPageInput.addEventListener('change', () => {
+  const p = parseInt(pdfPageInput.value, 10);
+  if (!isNaN(p)) goPdfPage(p);
+});
+
+function applyReaderTheme() {
+  const t = THEMES[readerState.themeIdx];
+  readerStage.classList.remove('theme-light', 'theme-sepia', 'theme-dark');
+  readerStage.classList.add(t.cls);
+  themeBtn.textContent = t.label;
+}
+
+async function openFileInReader(blobOrFile, name) {
+  showView('reader');
+  readerEmpty.classList.add('hidden');
+  readerContainer.classList.remove('hidden');
+  readerFilename.textContent = name;
+  pdfNav.classList.add('hidden');
+  sheetTabs.classList.add('hidden');
+  readerStage.innerHTML = '<div class="progress-box"><div class="spinner"></div><span>Membuka dokumen...</span></div>';
+
+  if (readerState.imgUrl) {
+    URL.revokeObjectURL(readerState.imgUrl);
+    readerState.imgUrl = null;
+  }
+  readerState.pdfDoc = null;
+  readerState.workbook = null;
+  readerState.zoom = 1.0;
+  zoomLabel.textContent = '100%';
+  applyReaderTheme();
+
+  const ext = (name.split('.').pop() || '').toLowerCase();
+
+  try {
+    if (ext === 'pdf' || blobOrFile.type === 'application/pdf') {
+      readerState.type = 'pdf';
+      const data = new Uint8Array(await blobOrFile.arrayBuffer());
+      readerState.pdfDoc = await pdfjsLib.getDocument({ data }).promise;
+      readerState.pdfPage = 1;
+      pdfPageTotal.textContent = readerState.pdfDoc.numPages;
+      pdfPageInput.max = readerState.pdfDoc.numPages;
+      pdfNav.classList.remove('hidden');
+      await renderCurrentPdfPage();
+    } else if (ext === 'docx') {
+      readerState.type = 'html';
+      const ab = await blobOrFile.arrayBuffer();
+      const res = await mammoth.convertToHtml({ arrayBuffer: ab });
+      readerStage.innerHTML = `<div class="doc-content" style="font-size:15px">${res.value || '<p>(Dokumen kosong)</p>'}</div>`;
+    } else if (['xlsx', 'xls', 'csv'].includes(ext)) {
+      readerState.type = 'xlsx';
+      const ab = await blobOrFile.arrayBuffer();
+      const wb = XLSX.read(ab, { type: 'array' });
+      readerState.workbook = wb;
+      renderWorkbook(wb, 0);
+    } else if (['png', 'jpg', 'jpeg', 'webp', 'gif'].includes(ext) || blobOrFile.type.startsWith('image/')) {
+      readerState.type = 'image';
+      readerState.imgUrl = URL.createObjectURL(blobOrFile);
+      readerStage.innerHTML = `<img class="reader-img" src="${readerState.imgUrl}" style="width:100%" />`;
+    } else {
+      readerState.type = 'text';
+      const txt = await blobOrFile.text();
+      const pre = document.createElement('pre');
+      pre.className = 'txt-pre';
+      pre.style.fontSize = '14px';
+      pre.textContent = txt || '(Fail kosong)';
+      readerStage.innerHTML = '';
+      readerStage.appendChild(pre);
+    }
+  } catch (err) {
+    readerStage.innerHTML = `<p style="color:#ef4444;font-weight:600">Tidak dapat membuka fail ini: ${err?.message || err}</p>`;
+  }
+}
+
+async function renderCurrentPdfPage() {
+  if (!readerState.pdfDoc || readerState.busy) return;
+  readerState.busy = true;
+  try {
+    const page = await readerState.pdfDoc.getPage(readerState.pdfPage);
+    const stageWidth = Math.max(280, readerStage.clientWidth - 36);
+    const baseVp = page.getViewport({ scale: 1 });
+    const fitScale = stageWidth / baseVp.width;
+    const renderScale = fitScale * readerState.zoom;
+    const dpr = Math.min(window.devicePixelRatio || 1.5, 2);
+    const vp = page.getViewport({ scale: renderScale * dpr });
+
+    const canvas = document.createElement('canvas');
+    canvas.className = 'pdf-canvas';
+    canvas.width = Math.floor(vp.width);
+    canvas.height = Math.floor(vp.height);
+    canvas.style.width = `${Math.floor(baseVp.width * renderScale)}px`;
+    canvas.style.height = `${Math.floor(baseVp.height * renderScale)}px`;
+
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    await page.render({ canvasContext: ctx, viewport: vp }).promise;
+
+    readerStage.innerHTML = '';
+    readerStage.appendChild(canvas);
+    pdfPageInput.value = readerState.pdfPage;
+  } finally {
+    readerState.busy = false;
+  }
+}
+
+function goPdfPage(num) {
+  if (!readerState.pdfDoc) return;
+  const clamped = Math.max(1, Math.min(readerState.pdfDoc.numPages, num));
+  if (clamped === readerState.pdfPage && readerStage.querySelector('canvas')) return;
+  readerState.pdfPage = clamped;
+  renderCurrentPdfPage();
+}
+
+function renderWorkbook(wb, activeIdx) {
+  sheetTabs.innerHTML = '';
+  if (wb.SheetNames.length > 1) {
+    sheetTabs.classList.remove('hidden');
+    wb.SheetNames.forEach((name, idx) => {
+      const btn = document.createElement('button');
+      btn.className = 'sheet-tab' + (idx === activeIdx ? ' active' : '');
+      btn.textContent = name;
+      btn.addEventListener('click', () => renderWorkbook(wb, idx));
+      sheetTabs.appendChild(btn);
+    });
+  }
+  const sheet = wb.Sheets[wb.SheetNames[activeIdx]];
+  const html = XLSX.utils.sheet_to_html(sheet);
+  readerStage.innerHTML = `<div class="xlsx-table" style="font-size:${Math.round(14 * readerState.zoom)}px">${html}</div>`;
+}
+
+function changeZoom(delta) {
+  readerState.zoom = Math.max(0.6, Math.min(2.6, +(readerState.zoom + delta).toFixed(2)));
+  zoomLabel.textContent = `${Math.round(readerState.zoom * 100)}%`;
+
+  if (readerState.type === 'pdf') {
+    renderCurrentPdfPage();
+  } else if (readerState.type === 'html') {
+    const el = readerStage.querySelector('.doc-content');
+    if (el) el.style.fontSize = `${Math.round(15 * readerState.zoom)}px`;
+  } else if (readerState.type === 'xlsx') {
+    const el = readerStage.querySelector('.xlsx-table');
+    if (el) el.style.fontSize = `${Math.round(14 * readerState.zoom)}px`;
+  } else if (readerState.type === 'text') {
+    const el = readerStage.querySelector('.txt-pre');
+    if (el) el.style.fontSize = `${Math.round(14 * readerState.zoom)}px`;
+  } else if (readerState.type === 'image') {
+    const img = readerStage.querySelector('.reader-img');
+    if (img) img.style.width = `${Math.round(100 * readerState.zoom)}%`;
+  }
+}
+
+// ==========================================
+// 3. PENUKAR DOKUMEN (CONVERTER)
+// ==========================================
 fileInput.addEventListener('change', async (e) => {
   const files = Array.from(e.target.files || []);
   if (!files.length) return;
@@ -110,11 +424,15 @@ fileInput.addEventListener('change', async (e) => {
 
 convertBtn.addEventListener('click', runConversion);
 shareBtn.addEventListener('click', handleShareOrDownload);
+previewResultBtn.addEventListener('click', () => {
+  if (lastBlob && lastFileName) openFileInReader(lastBlob, lastFileName);
+});
 
 function openTool(toolKey) {
   currentTool = toolKey;
   selectedFiles = [];
   lastSavedUri = null;
+  lastBlob = null;
   if (lastBlobUrl) URL.revokeObjectURL(lastBlobUrl);
   lastBlobUrl = null;
 
@@ -129,9 +447,7 @@ function openTool(toolKey) {
   progressBox.classList.add('hidden');
   renderOptions(toolKey);
   renderFileList();
-
-  homeView.classList.add('hidden');
-  workspace.classList.remove('hidden');
+  showView('workspace');
 }
 
 function renderOptions(toolKey) {
@@ -247,6 +563,9 @@ async function runConversion() {
     progressBox.classList.add('hidden');
     resultTitle.textContent = `Siap: ${outName}`;
     resultMeta.textContent = extraNote || `Saiz fail: ${formatBytes(outBlob.size)} • Disimpan dalam Documents/DocuPro`;
+
+    const canPreview = !outName.toLowerCase().endsWith('.zip');
+    previewResultBtn.classList.toggle('hidden', !canPreview);
     resultBox.classList.remove('hidden');
   } catch (err) {
     progressBox.classList.add('hidden');
@@ -290,9 +609,7 @@ async function convertPdfToWord(file) {
       }
     }
 
-    if (p < pdf.numPages) {
-      children.push(new Paragraph({ children: [new PageBreak()] }));
-    }
+    if (p < pdf.numPages) children.push(new Paragraph({ children: [new PageBreak()] }));
   }
 
   if (!children.length) {
@@ -513,6 +830,7 @@ function parsePageRanges(str, max) {
 }
 
 async function saveOutputFile(blob, fileName) {
+  lastBlob = blob;
   lastFileName = fileName;
   if (lastBlobUrl) URL.revokeObjectURL(lastBlobUrl);
   lastBlobUrl = URL.createObjectURL(blob);
