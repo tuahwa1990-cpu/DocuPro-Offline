@@ -39,20 +39,33 @@ jobs:
           npm install
           npm run build
 
-      - name: Prepare Capacitor Android & Patch Open-With Intents
+      - name: Prepare Capacitor Android & Keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
           npx cap add android
           npx cap sync android
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > android/app/docupro-release.p12
+          fi
           node scripts/patch-android.mjs
           sed -i "s/versionCode .*/versionCode ${{ steps.meta.outputs.code }}/" android/app/build.gradle
           sed -i "s/versionName .*/versionName \"${{ steps.meta.outputs.version }}\"/" android/app/build.gradle
 
-      - name: Build Debug APK
+      - name: Build Signed Release APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
-          cp app/build/outputs/apk/debug/app-debug.apk ../DocuPro-Offline.apk
+          if [ -f app/docupro-release.p12 ]; then
+            ./gradlew assembleRelease
+            cp app/build/outputs/apk/release/app-release.apk ../DocuPro-Offline.apk
+          else
+            ./gradlew assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk ../DocuPro-Offline.apk
+          fi
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
@@ -66,9 +79,7 @@ jobs:
           tag_name: v${{ steps.meta.outputs.version }}
           name: DocuPro Offline v${{ steps.meta.outputs.version }}
           body: |
-            - Paparan baharu berwarna-warni dengan navigasi bawah (Alat, Reader, Fail Saya)
-            - Dokumen hasil tukaran (contoh Word ke PDF) terus dibuka dalam Reader sendiri
-            - Sokongan sistem Android "Open With DocuPro Offline" & Share untuk buka fail luar
-            - Pembaca Universal: PDF, Word, Excel/CSV/ODS, PowerPoint (.pptx), EPUB, ZIP, Markdown, HTML, RTF, JSON, Teks & Imej
+            - Kemaskini 1-ketik terus di dalam aplikasi (muat turun + bar kemajuan + terus buka pemasang Android)
+            - Tandatangan Release Keystore tetap: kemaskini masa depan terus timpa (Update) tanpa perlu uninstall versi lama
           files: DocuPro-Offline.apk
           make_latest: true

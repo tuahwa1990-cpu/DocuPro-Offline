@@ -16,7 +16,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
 const mammoth = mammothPkg?.convertToHtml ? mammothPkg : window.mammoth;
 
 // ===== VERSI & REPO =====
-const APP_VERSION = '1.2.0';
+const APP_VERSION = '1.2.1';
 const GITHUB_REPO = 'tuahwa1990-cpu/DocuPro-Offline';
 const HISTORY_KEY = 'docupro_converted_files_v1';
 
@@ -225,10 +225,23 @@ updateBtn.addEventListener('click', () => {
 });
 document.getElementById('close-update-btn').addEventListener('click', () => updateModal.classList.add('hidden'));
 document.getElementById('recheck-update-btn').addEventListener('click', () => checkForUpdates(false));
+window.onDocuProUpdateProgress = (pct, msg) => {
+  updateStatus.innerHTML = pct >= 0
+    ? `📥 <strong>${escapeHtml(msg)}</strong><div style="margin-top:8px;height:8px;background:#1e293b;border-radius:99px;overflow:hidden"><div style="height:100%;width:${pct}%;background:linear-gradient(90deg,#6366f1,#10b981);transition:width .2s"></div></div>`
+    : `⚠️ ${escapeHtml(msg)}`;
+  if (pct < 0 || pct >= 100) downloadApkBtn.disabled = false;
+};
+
 downloadApkBtn.addEventListener('click', async () => {
   if (!latestApkUrl) return;
-  if (Capacitor.isNativePlatform()) await Browser.open({ url: latestApkUrl });
-  else window.open(latestApkUrl, '_blank');
+  if (window.DocuProNative?.installUpdate) {
+    downloadApkBtn.disabled = true;
+    window.DocuProNative.installUpdate(latestApkUrl);
+  } else if (Capacitor.isNativePlatform()) {
+    await Browser.open({ url: latestApkUrl });
+  } else {
+    window.open(latestApkUrl, '_blank');
+  }
 });
 
 async function checkForUpdates(silent = false) {
