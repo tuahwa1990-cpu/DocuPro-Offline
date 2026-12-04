@@ -5,23 +5,36 @@ import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.js?url';
 import mammothPkg from 'mammoth/mammoth.browser.min.js';
 import * as docxPreview from 'docx-preview';
 import html2canvas from 'html2canvas';
-import {
-  Document,
-  Packer,
-  Paragraph,
-  TextRun,
-  AlignmentType,
-  Table,
-  TableRow,
-  TableCell,
-  WidthType,
-  BorderStyle,
-  ImageRun,
-  TableLayoutType,
-  ShadingType,
-  HeadingLevel,
-  VerticalAlign
-} from 'docx';
+import { Document as _DocxDocument, Packer, Paragraph as _DocxParagraph, TextRun as _DocxTextRun, AlignmentType, Table as _DocxTable, TableRow as _DocxTableRow, TableCell as _DocxTableCell, WidthType, BorderStyle, ImageRun, TableLayoutType, ShadingType, HeadingLevel, VerticalAlign } from 'docx';
+
+const _safeInt = (v, min = 0) => (typeof v === 'number' ? Math.max(min, Math.round(Number.isFinite(v) ? v : min)) : v);
+function _sanitizeDocx(obj) {
+  if (Array.isArray(obj)) return obj.map((v) => (typeof v === 'number' ? _safeInt(v, 1) : _sanitizeDocx(v)));
+  if (Object.getPrototypeOf(obj) !== Object.prototype) return obj;
+  const out = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (k === 'columnWidths' && Array.isArray(v)) {
+      out[k] = v.map((n) => _safeInt(n, 100));
+    } else if (typeof v === 'number') {
+      if (['before', 'after', 'line', 'top', 'bottom', 'left', 'right', 'firstLine', 'hanging', 'header', 'footer', 'gutter'].includes(k)) {
+        out[k] = _safeInt(v, 0);
+      } else if (['size', 'width', 'height', 'value', 'columnSpan', 'rowSpan', 'space'].includes(k)) {
+        out[k] = _safeInt(v, 1);
+      } else {
+        out[k] = Number.isFinite(v) ? v : 0;
+      }
+    } else {
+      out[k] = _sanitizeDocx(v);
+    }
+  }
+  return out;
+}
+class Document extends _DocxDocument { constructor(o) { super(_sanitizeDocx(o)); } }
+class Paragraph extends _DocxParagraph { constructor(o) { super(_sanitizeDocx(o)); } }
+class TextRun extends _DocxTextRun { constructor(o) { super(_sanitizeDocx(o)); } }
+class Table extends _DocxTable { constructor(o) { super(_sanitizeDocx(o)); } }
+class TableRow extends _DocxTableRow { constructor(o) { super(_sanitizeDocx(o)); } }
+class TableCell extends _DocxTableCell { constructor(o) { super(_sanitizeDocx(o)); } }
 import JSZip from 'jszip';
 import * as XLSX from 'xlsx';
 import { Capacitor } from '@capacitor/core';
@@ -33,7 +46,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
 const mammoth = mammothPkg?.convertToHtml ? mammothPkg : window.mammoth;
 const renderDocxAsync = docxPreview?.renderAsync || docxPreview?.default?.renderAsync;
 
-const APP_VERSION = '1.4.2';
+const APP_VERSION = '1.4.3';
 const GITHUB_REPO = 'tuahwa1990-cpu/DocuPro-Offline';
 const HISTORY_KEY = 'docupro_converted_files_v1';
 
