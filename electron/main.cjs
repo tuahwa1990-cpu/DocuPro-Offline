@@ -93,8 +93,15 @@ ipcMain.handle('docupro:open-external', async (_event, { filename, buffer, mode 
     const outDir = path.join(app.getPath('documents'), 'DocuPro-Offline');
     fs.mkdirSync(outDir, { recursive: true });
     const safeName = (filename || 'Dokumen-DocuPro.docx').replace(/[<>:"/\\|?*]+/g, '_');
-    const filePath = path.join(outDir, safeName);
-    fs.writeFileSync(filePath, Buffer.from(buffer));
+    let filePath = path.join(outDir, safeName);
+    try {
+      fs.writeFileSync(filePath, Buffer.from(buffer));
+    } catch (e) {
+      const ext = path.extname(safeName);
+      const base = path.basename(safeName, ext);
+      filePath = path.join(outDir, `${base}_${Date.now()}${ext}`);
+      fs.writeFileSync(filePath, Buffer.from(buffer));
+    }
     if (mode === 'openwith') {
       const child = spawn('rundll32.exe', ['shell32.dll,OpenAs_RunDLL', filePath], { detached: true, stdio: 'ignore' });
       child.unref();

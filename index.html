@@ -16,7 +16,7 @@
     </div>
     <button id="update-btn" class="update-pill" title="Semak Kemaskini">
       <span id="update-dot" class="dot hidden"></span>
-      🔄 <span id="ver-label">v1.4.4</span>
+      🔄 <span id="ver-label">v1.4.5</span>
     </button>
   </header>
 
@@ -156,6 +156,8 @@
           <div class="result-actions">
             <button id="preview-result-btn" class="indigo-btn hidden">📖 Buka dalam Reader</button>
             <button id="share-btn" class="success-btn">📤 Kongsi / Hantar Fail</button>
+          <button id="result-open-word-btn" class="success-btn hidden" style="background:#2563eb;color:#fff;margin-top:8px;">📝 Buka Terus di MS Word / App</button>
+          <button id="result-open-with-btn" class="secondary-btn hidden" style="margin-top:8px;">📂 Pilih Aplikasi Reader</button>
           </div>
         </div>
       </div>
@@ -166,6 +168,8 @@
       <div class="reader-top">
         <button id="reader-back-btn" class="back-btn">← Menu</button>
         <div class="reader-top-actions">
+          <button id="reader-open-word-btn" class="mini-btn hidden" style="background:#2563eb;color:#fff;">📝 Buka di Word</button>
+          <button id="reader-open-with-btn" class="mini-btn hidden" style="background:#475569;color:#fff;">📂 Pilih Reader</button>
           <button id="reader-share-btn" class="mini-btn green hidden">📤 Kongsi</button>
           <label class="mini-btn purple" for="reader-file-input">
             📂 Buka Fail
@@ -253,7 +257,7 @@
         <h3>🚀 Kemaskini DocuPro</h3>
         <button id="close-update-btn" class="close-x">✕</button>
       </div>
-      <p class="muted">Versi dipasang: <strong id="cur-ver-txt">v1.4.4</strong></p>
+      <p class="muted">Versi dipasang: <strong id="cur-ver-txt">v1.4.5</strong></p>
       <div id="update-status" class="update-status">Menyemak GitHub Releases...</div>
       <pre id="update-notes" class="update-notes hidden"></pre>
       <div class="modal-actions">
