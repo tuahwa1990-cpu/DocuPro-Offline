@@ -33,7 +33,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
 const mammoth = mammothPkg?.convertToHtml ? mammothPkg : window.mammoth;
 const renderDocxAsync = docxPreview?.renderAsync || docxPreview?.default?.renderAsync;
 
-const APP_VERSION = '1.4.1';
+const APP_VERSION = '1.4.2';
 const GITHUB_REPO = 'tuahwa1990-cpu/DocuPro-Offline';
 const HISTORY_KEY = 'docupro_converted_files_v1';
 
@@ -290,9 +290,10 @@ window.onDocuProUpdateProgress = (pct, msg) => {
   if (pct < 0 || pct >= 100) downloadApkBtn.disabled = false;
 };
 
+if (window.DocuProDesktop?.onUpdateProgress) { window.DocuProDesktop.onUpdateProgress((pct, msg) => { window.onDocuProUpdateProgress?.(pct, msg); if (pct < 0) downloadApkBtn.disabled = false; }); }
 downloadApkBtn.addEventListener('click', async () => {
   if (!latestApkUrl) return;
-  if (window.DocuProNative?.installUpdate) {
+  if (window.DocuProDesktop?.installUpdate) { downloadApkBtn.disabled = true; window.DocuProDesktop.installUpdate(latestApkUrl); } else if (window.DocuProNative?.installUpdate) {
     downloadApkBtn.disabled = true;
     window.DocuProNative.installUpdate(latestApkUrl);
   } else if (Capacitor.isNativePlatform()) {
@@ -323,7 +324,7 @@ async function checkForUpdates(silent = false) {
 
     const remoteTag = (rel.tag_name || '').trim();
     const remoteVer = remoteTag.replace(/^v/i, '').split('-')[0];
-    const apkAsset = (rel.assets || []).find(a => a.name.toLowerCase().endsWith('.apk'));
+    const apkAsset = (rel.assets || []).find(a => a.name.toLowerCase().endsWith(window.DocuProDesktop?.isElectron ? '.exe' : '.apk'));
     latestApkUrl = apkAsset ? apkAsset.browser_download_url : rel.html_url;
 
     const hasUpdate = isNewerVersion(remoteVer, APP_VERSION);
@@ -341,7 +342,7 @@ async function checkForUpdates(silent = false) {
     } else {
       updateStatus.innerHTML = `✅ <strong>Aplikasi anda sudah versi terkini (${escapeHtml(remoteTag || 'v' + APP_VERSION)}).</strong>`;
       if (apkAsset) {
-        downloadApkBtn.textContent = '⬇ Muat Turun Semula APK';
+        downloadApkBtn.textContent = '⬇ Muat Turun Semula Pemasang';
         downloadApkBtn.classList.remove('hidden');
       }
     }
