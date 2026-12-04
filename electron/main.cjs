@@ -87,6 +87,27 @@ ipcMain.handle('docupro:install-update', async (_event, downloadUrl) => {
   }
 });
 
+
+ipcMain.handle('docupro:open-external', async (_event, { filename, buffer, mode }) => {
+  try {
+    const outDir = path.join(app.getPath('documents'), 'DocuPro-Offline');
+    fs.mkdirSync(outDir, { recursive: true });
+    const safeName = (filename || 'Dokumen-DocuPro.docx').replace(/[<>:"/\\|?*]+/g, '_');
+    const filePath = path.join(outDir, safeName);
+    fs.writeFileSync(filePath, Buffer.from(buffer));
+    if (mode === 'openwith') {
+      const child = spawn('rundll32.exe', ['shell32.dll,OpenAs_RunDLL', filePath], { detached: true, stdio: 'ignore' });
+      child.unref();
+    } else {
+      const errMsg = await shell.openPath(filePath);
+      if (errMsg) throw new Error(errMsg);
+    }
+    return { ok: true, filePath };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+});
+
 app.whenReady().then(() => {
   createWindow();
   app.on('activate', () => {

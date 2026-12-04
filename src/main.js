@@ -46,7 +46,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
 const mammoth = mammothPkg?.convertToHtml ? mammothPkg : window.mammoth;
 const renderDocxAsync = docxPreview?.renderAsync || docxPreview?.default?.renderAsync;
 
-const APP_VERSION = '1.4.3';
+const APP_VERSION = '1.4.4';
 const GITHUB_REPO = 'tuahwa1990-cpu/DocuPro-Offline';
 const HISTORY_KEY = 'docupro_converted_files_v1';
 
@@ -2428,3 +2428,76 @@ function formatBytes(b) {
   if (b < 1048576) return `${(b / 1024).toFixed(1)} KB`;
   return `${(b / 1048576).toFixed(2)} MB`;
 }
+
+
+// === SOKONGAN BUKA FAIL DI MS WORD / PILIH READER (WINDOWS) ===
+(function _initDocuProDesktopReader() {
+  if (!window.DocuProDesktop?.openExternalFile) return;
+
+  const blobMap = new Map();
+  let lastBlob = null;
+  let lastFileName = 'Dokumen-DocuPro.docx';
+
+  const origCreateObj = URL.createObjectURL.bind(URL);
+  URL.createObjectURL = function (obj) {
+    const url = origCreateObj(obj);
+    if (obj instanceof Blob) {
+      blobMap.set(url, obj);
+      lastBlob = obj;
+    }
+    return url;
+  };
+
+  const origClick = HTMLAnchorElement.prototype.click;
+  HTMLAnchorElement.prototype.click = function () {
+    if (this.download && this.href && blobMap.has(this.href)) {
+      lastFileName = this.download;
+      lastBlob = blobMap.get(this.href);
+    }
+    return origClick.apply(this, arguments);
+  };
+
+  async function openCurrentFile(mode) {
+    if (!lastBlob) {
+      alert('Tiada fail aktif dikesan. Sila tukar atau buka fail dahulu.');
+      return;
+    }
+    const buf = new Uint8Array(await lastBlob.arrayBuffer());
+    const res = await window.DocuProDesktop.openExternalFile({
+      filename: lastFileName,
+      buffer: buf,
+      mode
+    });
+    if (!res?.ok) alert('Gagal membuka fail: ' + (res?.error || 'Ralat tidak diketahui'));
+  }
+
+  function injectButtons() {
+    if (document.getElementById('dp-open-word-btn')) return;
+    const shareBtn = Array.from(document.querySelectorAll('button')).find((b) =>
+      /kongsi/i.test(b.textContent || '')
+    );
+    if (!shareBtn || !shareBtn.parentElement) return;
+
+    const btnWord = document.createElement('button');
+    btnWord.id = 'dp-open-word-btn';
+    btnWord.type = 'button';
+    btnWord.className = shareBtn.className;
+    btnWord.style.cssText = 'background:#2563eb;color:#fff;margin-right:6px;';
+    btnWord.textContent = '📝 Buka di Word/App';
+    btnWord.addEventListener('click', () => openCurrentFile('default'));
+
+    const btnPick = document.createElement('button');
+    btnPick.id = 'dp-pick-reader-btn';
+    btnPick.type = 'button';
+    btnPick.className = shareBtn.className;
+    btnPick.style.cssText = 'background:#475569;color:#fff;margin-right:6px;';
+    btnPick.textContent = '📂 Pilih Reader';
+    btnPick.addEventListener('click', () => openCurrentFile('openwith'));
+
+    shareBtn.parentElement.insertBefore(btnWord, shareBtn);
+    shareBtn.parentElement.insertBefore(btnPick, shareBtn);
+  }
+
+  window.addEventListener('DOMContentLoaded', injectButtons);
+  setInterval(injectButtons, 1500);
+})();
